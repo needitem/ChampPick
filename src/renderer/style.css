@@ -200,3 +200,342 @@ body {
   font-size: 11px;
   color: #e74c3c;
 }
+
+/* In-game cooldown panel */
+
+/* Player rows (lobby / champ select team) */
+.plist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.prow.local {
+  background: rgba(200, 170, 110, 0.12);
+}
+.prow .champ-icon {
+  width: 28px;
+  height: 28px;
+}
+.pname {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: #e6e6e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pname em {
+  font-size: 9px;
+  font-style: normal;
+  color: #c8aa6e;
+}
+.prank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.rk-tier {
+  font-size: 12px;
+  font-weight: 700;
+  color: #aab1bf;
+}
+.rk-tier.loading {
+  font-weight: 400;
+  color: #666c78;
+}
+.rk-games {
+  font-size: 10px;
+  color: #7a8190;
+}
+.tier-iron { color: #8c7b74; }
+.tier-bronze { color: #b07a54; }
+.tier-silver { color: #b4bcc6; }
+.tier-gold { color: #e1b860; }
+.tier-platinum { color: #4fc1b0; }
+.tier-emerald { color: #2ecc71; }
+.tier-diamond { color: #7f9cf5; }
+.tier-master { color: #c26cf0; }
+.tier-grandmaster { color: #e74c3c; }
+.tier-challenger { color: #f5d76e; }
+
+/* Favorites on bench */
+.bench-item {
+  position: relative;
+}
+.bench-item.fav .champ-icon {
+  border-color: #f5d76e;
+}
+.fav-badge {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #10141c;
+  background: #f5d76e;
+  border-radius: 6px;
+}
+.iconbtn.active {
+  color: #c8aa6e;
+}
+
+/* Settings */
+.opt {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #e6e6e6;
+  cursor: pointer;
+}
+.hint {
+  margin: 4px 0;
+  font-size: 10px;
+  color: #7a8190;
+}
+.fav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.fav-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.fav-row .champ-icon {
+  width: 26px;
+  height: 26px;
+}
+.fav-rank {
+  width: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f5d76e;
+  text-align: center;
+}
+.fav-name {
+  flex: 1;
+  font-size: 12px;
+}
+.iconbtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.search,
+.spell-row select {
+  -webkit-app-region: no-drag;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #e6e6e6;
+  background: #1e2330;
+  border: 1px solid #3c4250;
+  border-radius: 6px;
+  outline: none;
+}
+.search {
+  width: 100%;
+  margin: 8px 0 6px;
+}
+.search:focus,
+.spell-row select:focus {
+  border-color: #c8aa6e;
+}
+
+/* In-game modifiers (augments / extra haste) */
+.aug-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.aug {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-family: inherit;
+  color: #8a93a3;
+  background: #1e2330;
+  border: 1px solid #3c4250;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.aug em {
+  font-style: normal;
+  font-weight: 700;
+  color: #666c78;
+}
+.aug:hover {
+  border-color: #c8aa6e;
+}
+.aug.on {
+  color: #10141c;
+  background: #f5d76e;
+  border-color: #f5d76e;
+}
+.aug.on em {
+  color: #10141c;
+}
+
+/* Summoner spells (D/F per champion) */
+.spell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+.spell-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.spell-row .champ-icon {
+  width: 24px;
+  height: 24px;
+}
+.spell-who {
+  width: 64px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spell-row .slot {
+  font-size: 10px;
+  font-weight: 700;
+  color: #c8aa6e;
+}
+.spell-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+}
+.iconbtn-spacer {
+  width: 26px;
+}
+
+/* Archmage pairs: best levels / required haste / current */
+
+/* No visible scrollbars (content still scrolls with the wheel) */
+#content {
+  scrollbar-width: none;
+}
+#content::-webkit-scrollbar {
+  display: none;
+}
+
+/* Folded window: title bar only */
+body.collapsed #status,
+body.collapsed #content {
+  display: none;
+}
+body.collapsed #titlebar {
+  border-bottom: none;
+}
+body.collapsed #panel {
+  height: auto;
+}
+
+/* Archmage panel */
+.am-title {
+  margin: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #c8aa6e;
+}
+.am-card {
+  padding: 7px 9px;
+  border: 1px solid #c8aa6e;
+  border-radius: 8px;
+  background: rgba(200, 170, 110, 0.08);
+}
+.am-head {
+  margin-bottom: 5px;
+  font-size: 12px;
+  color: #e6e6e6;
+}
+.am-head b {
+  font-size: 14px;
+  color: #fff;
+}
+.am-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.am-line span:first-child {
+  width: 74px;
+  color: #8a93a3;
+}
+.am-line b {
+  font-size: 13px;
+  color: #7fd3ff;
+}
+.am-line em {
+  font-size: 10px;
+  font-style: normal;
+  color: #f5d76e;
+}
+.am-sub {
+  margin: 9px 0 3px;
+  font-size: 10px;
+  color: #7a8190;
+}
+.am-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.am-keys {
+  width: 40px;
+  font-weight: 700;
+  color: #e6e6e6;
+}
+.am-lv {
+  width: 52px;
+  color: #aab1bf;
+}
+.am-req {
+  width: 30px;
+  font-weight: 700;
+  color: #7fd3ff;
+  text-align: right;
+}
+.am-line .ok,
+.am-row .ok,
+.am-line .short,
+.am-row .short {
+  margin-left: auto;
+  font-size: 10px;
+}
+.ok {
+  color: #2ecc71;
+}
+.short {
+  color: #e67e22;
+}

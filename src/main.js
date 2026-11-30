@@ -4,13 +4,44 @@ const { app, BrowserWindow, ipcMain, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { getCredentials, request } = require('./lcu');
+const liveclient = require('./liveclient');
+const ranked = require('./ranked');
+const lcuws = require('./lcuws');
+const settings = require('./settings');
+const { computeAll, computePairs, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
 
 let win = null;
 let creds = null;
 let championNames = {};
+let aliasToId = {};
+const championDetails = new Map(); // championId -> LCU champion json
+let windowMode = 'pick'; // 'pick' (champ select) | 'game' (cooldown panel)
+const savedBounds = { pick: null, game: null };
 let pollTimer = null;
+// In-game cache: champion is resolved once per game; the panel is recomputed
+// only when ability haste or a skill level changes.
+let liveGame = null; // { championId, champion, key }
+// Augment / extra-haste modifiers entered in the panel; reset every game.
+let gameMods = normalizeMods(DEFAULT_MODS);
 
-// Phases during which the overlay must be fully hidden (a game is running).
+// Champ-select automation state (reset when leaving champ select).
+let lastSess = null;
+let swapInFlight = false;
+let lastSwapTry = 0;
+let swapRetryTimer = null;
+let spellsAppliedFor = 0; // champion id whose spells were last applied this champ select
+let autoMsg = '';
+let spellList = null; // summoner spells usable in ARAM / 아수라장
+
+const POLL_MS_FAST = 1000; // champ select: swaps must feel instant
+const POLL_MS_SLOW = 2000; // lobby / in game
+
+// Phases in which the in-game cooldown panel may be shown.
+const LIVE_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
+// Phases in which the party lobby (and its members' ranks) is shown.
+const LOBBY_PHASES = new Set(['Lobby', 'Matchmaking', 'ReadyCheck']);
+
+// Phases during which the champ-select overlay must be hidden (a game is running).
 const IN_GAME_PHASES = new Set([
   'GameStart',
   'InProgress',
@@ -29,6 +60,53 @@ function setWindowVisible(visible) {
   }
 }
 
+// Collapsed = only the title bar is shown. Tracked per mode, so the in-game
+// panel can stay folded while champ select stays open.
+const collapsed = { pick: false, game: false };
+const expandedHeight = { pick: 0, game: 0 };
+let titleHeight = 36;
+
+// Bounds to remember for the current mode (full height even when folded).
+function currentBounds() {
+  const b = win.getBounds();
+  if (collapsed[windowMode] && expandedHeight[windowMode]) b.height = expandedHeight[windowMode];
+  return b;
+}
+
+function applyCollapse() {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  if (collapsed[windowMode]) {
+    if (b.height > titleHeight) expandedHeight[windowMode] = b.height;
+    // Windows may keep the window a bit taller than requested; the CSS shrinks
+    // the panel to the title bar so the rest stays transparent.
+    win.setBounds({ ...b, height: titleHeight });
+  } else {
+    // Restore the height from before folding. Do not compare with titleHeight:
+    // with display scaling the folded window can measure a few px taller.
+    const h = expandedHeight[windowMode];
+    if (h) {
+      win.setBounds({ ...b, height: h });
+      expandedHeight[windowMode] = 0; // consumed; a later resize by the user wins
+    }
+  }
+  send('collapsed', collapsed[windowMode]);
+}
+
+// Champ select and in-game use separate window sizes; each is remembered.
+function setWindowMode(mode) {
+  if (!win || win.isDestroyed() || windowMode === mode) return;
+  savedBounds[windowMode] = currentBounds();
+  windowMode = mode;
+  let b = savedBounds[mode];
+  if (!b && mode === 'game') {
+    const wa = screen.getPrimaryDisplay().workArea;
+    b = { width: 280, height: 340, x: wa.x + wa.width - 290, y: wa.y + Math.round(wa.height * 0.35) };
+  }
+  if (b) win.setBounds(b);
+  applyCollapse();
+}
+
 function createWindow() {
   const wb = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
@@ -36,8 +114,8 @@ function createWindow() {
     height: 410,
     x: wb.x + wb.width - 490,
     y: wb.y + 60,
-    minWidth: 320,
-    minHeight: 240,
+    minWidth: 220,
+    minHeight: 30, // folded window = title bar only
     frame: false,
     transparent: true,
     resizable: true,
@@ -84,6 +162,7 @@ async function refreshCreds() {
   try {
     await request(c, 'GET', '/lol-summoner/v1/current-summoner');
     creds = c;
+    lcuws.connect(creds, onWsSession);
     return true;
   } catch (e) {
     creds = null;
@@ -100,46 +179,89 @@ async function loadChampionNames() {
       '/lol-game-data/assets/v1/champion-summary.json'
     );
     const map = {};
-    for (const c of summary) if (c.id > 0) map[c.id] = c.name;
+    const aliases = {};
+    for (const c of summary) {
+      if (c.id > 0) {
+        map[c.id] = c.name;
+        if (c.alias) aliases[c.alias.toLowerCase()] = c.id;
+      }
+    }
     championNames = map;
+    aliasToId = aliases;
   } catch (e) {
     /* retry next poll */
   }
 }
 
-async function poll() {
-  let connected = creds != null;
-  if (connected) {
+// Self-scheduling loop: the next poll starts only after this one finishes,
+// at a rate that depends on the current phase.
+async function pollLoop() {
+  let next = POLL_MS_SLOW;
+  try {
+    next = await poll();
+  } catch (e) {
+    /* keep looping */
+  }
+  pollTimer = setTimeout(pollLoop, next || POLL_MS_SLOW);
+}
+
+async function getPhase() {
+  if (!creds && !(await refreshCreds())) return null;
+  try {
+    return await request(creds, 'GET', '/lol-gameflow/v1/gameflow-phase');
+  } catch (e) {
+    creds = null;
+    if (!(await refreshCreds())) return null;
     try {
-      await request(creds, 'GET', '/lol-gameflow/v1/gameflow-phase');
-    } catch (e) {
-      connected = false;
-      creds = null;
+      return await request(creds, 'GET', '/lol-gameflow/v1/gameflow-phase');
+    } catch (e2) {
+      return null;
     }
   }
-  if (!connected) connected = await refreshCreds();
-  if (!connected) {
+}
+
+// Returns the delay (ms) until the next poll.
+async function poll() {
+  const phase = await getPhase();
+  if (phase !== 'ChampSelect') resetChampSelect();
+  if (phase == null) {
+    lcuws.close();
+    liveGame = null;
     setWindowVisible(true);
     send('state', { status: 'no-client' });
-    return;
+    return POLL_MS_SLOW;
   }
 
   await loadChampionNames();
+  lcuws.connect(creds, onWsSession); // no-op while connected
 
-  let phase;
-  try {
-    phase = await request(creds, 'GET', '/lol-gameflow/v1/gameflow-phase');
-  } catch (e) {
+  if (LIVE_PHASES.has(phase)) {
+    const game = await buildGameState();
+    if (game === null) {
+      setWindowVisible(false); // loading screen: live API not up yet
+    } else {
+      setWindowMode('game');
+      setWindowVisible(true);
+      if (game !== 'unchanged') send('state', game);
+    }
+    return POLL_MS_SLOW;
+  }
+  liveGame = null;
+  gameMods = normalizeMods(DEFAULT_MODS); // augments are per game
+  setWindowMode('pick');
+
+  if (LOBBY_PHASES.has(phase)) {
+    const lobby = await buildLobbyState(phase);
     setWindowVisible(true);
-    send('state', { status: 'no-client' });
-    return;
+    send('state', lobby || { status: 'idle', phase });
+    return POLL_MS_SLOW;
   }
 
   if (phase !== 'ChampSelect') {
-    // Hidden entirely once a game starts; visible in lobby/queue.
+    // Hidden entirely once a game starts; visible otherwise.
     setWindowVisible(!IN_GAME_PHASES.has(phase));
     send('state', { status: 'idle', phase });
-    return;
+    return POLL_MS_SLOW;
   }
 
   let sess;
@@ -148,11 +270,211 @@ async function poll() {
   } catch (e) {
     setWindowVisible(!IN_GAME_PHASES.has(phase));
     send('state', { status: 'idle', phase });
-    return;
+    return POLL_MS_SLOW;
   }
 
+  onChampSelectSession(sess);
+  return POLL_MS_FAST; // fallback only; WebSocket events arrive instantly
+}
+
+// ---------------------------------------------------------------------------
+// Champ select: instant updates + automation (favorite auto-swap, spells)
+// ---------------------------------------------------------------------------
+
+function onWsSession(sess) {
+  if (sess) onChampSelectSession(sess);
+}
+
+function onChampSelectSession(sess) {
+  if (!creds || !sess) return;
+  lastSess = sess;
+  runAutomation(sess);
+  setWindowMode('pick');
   setWindowVisible(true);
   send('state', buildState(sess));
+}
+
+function resetChampSelect() {
+  lastSess = null;
+  spellsAppliedFor = 0;
+  autoMsg = '';
+  if (swapRetryTimer) clearTimeout(swapRetryTimer);
+  swapRetryTimer = null;
+}
+
+function favRank(id) {
+  const i = settings.get().favorites.indexOf(id);
+  return i < 0 ? Infinity : i;
+}
+
+// Best favorite on the bench that outranks my current champion, or 0.
+function pickSwapTarget(sess) {
+  if (!sess.benchEnabled) return 0;
+  const me = (sess.myTeam || []).find((p) => p.cellId === sess.localPlayerCellId);
+  if (!me) return 0;
+  let best = 0;
+  for (const b of sess.benchChampions || []) {
+    if (b.championId > 0 && favRank(b.championId) < favRank(best)) best = b.championId;
+  }
+  return best && favRank(best) < favRank(me.championId || 0) ? best : 0;
+}
+
+function runAutomation(sess) {
+  autoSwap(sess);
+  autoSpells(sess);
+}
+
+async function autoSwap(sess) {
+  if (!settings.get().autoSwap || swapInFlight) return;
+  const target = pickSwapTarget(sess);
+  if (!target) return;
+  swapInFlight = true;
+  lastSwapTry = Date.now();
+  try {
+    await request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + target);
+    autoMsg = '자동 교체: ' + (championNames[target] || '#' + target);
+  } catch (e) {
+    // e.g. bench swap still locked or someone else took it: retry shortly
+    autoMsg = '자동 교체 재시도 중…';
+    if (!swapRetryTimer) {
+      swapRetryTimer = setTimeout(() => {
+        swapRetryTimer = null;
+        if (lastSess) autoSwap(lastSess);
+      }, 250);
+    }
+  } finally {
+    swapInFlight = false;
+  }
+}
+
+// Per-champion spells (D = spell1Id, F = spell2Id), falling back to the default pair.
+function desiredSpells(championId) {
+  const st = settings.get();
+  return st.championSpells[championId] || { spell1Id: st.spell1Id, spell2Id: st.spell2Id };
+}
+
+// Applied once per champion: again after a swap to another champion, but a
+// manual change in the client for the same champion is left alone.
+async function autoSpells(sess) {
+  const st = settings.get();
+  if (!st.autoSpells) return;
+  const me = (sess.myTeam || []).find((p) => p.cellId === sess.localPlayerCellId);
+  const champ = me && me.championId;
+  if (!champ || spellsAppliedFor === champ) return;
+  spellsAppliedFor = champ;
+  const want = desiredSpells(champ);
+  if (me.spell1Id === want.spell1Id && me.spell2Id === want.spell2Id) return;
+  try {
+    await request(creds, 'PATCH', '/lol-champ-select/v1/session/my-selection', want);
+  } catch (e) {
+    autoMsg = '스펠 설정 실패';
+  }
+}
+
+async function getSpellList() {
+  if (spellList && spellList.length) return spellList;
+  try {
+    const all = await request(creds, 'GET', '/lol-game-data/assets/v1/summoner-spells.json');
+    spellList = all
+      .filter((sp) => sp.id > 0 && (sp.gameModes || []).some((m) => m === 'ARAM' || m === 'KIWI'))
+      .map((sp) => ({ id: sp.id, name: sp.name, iconPath: sp.iconPath }));
+  } catch (e) {
+    spellList = null;
+  }
+  return spellList || [];
+}
+
+async function getChampionDetails(id) {
+  if (championDetails.has(id)) return championDetails.get(id);
+  const data = await request(creds, 'GET', '/lol-game-data/assets/v1/champions/' + id + '.json');
+  championDetails.set(id, data);
+  return data;
+}
+
+// Find the local player's champion id from the live playerlist.
+function resolveMyChampionId(activePlayer, players) {
+  const myId = activePlayer.riotId || activePlayer.summonerName;
+  const me = players.find((p) => myId && (p.riotId === myId || p.summonerName === myId));
+  if (!me) return 0;
+  const raw = (me.rawChampionName || '').replace('game_character_displayname_', '').toLowerCase();
+  if (raw && aliasToId[raw]) return aliasToId[raw];
+  for (const [id, name] of Object.entries(championNames)) {
+    if (name === me.championName) return parseInt(id, 10);
+  }
+  return 0;
+}
+
+// Returns the panel state, 'unchanged' when nothing relevant changed since
+// the last call, or null while the game is not ready.
+async function buildGameState() {
+  let activePlayer;
+  try {
+    activePlayer = await liveclient.getActivePlayer();
+  } catch (e) {
+    return null;
+  }
+
+  // Resolve the champion once per game (playerlist is the heavy endpoint).
+  if (!liveGame) {
+    let championId = 0;
+    let champion = null;
+    try {
+      championId = resolveMyChampionId(activePlayer, await liveclient.getPlayerList());
+      if (championId) champion = await getChampionDetails(championId);
+    } catch (e) {
+      return null;
+    }
+    if (!champion) return null;
+    liveGame = { championId, champion, key: '' };
+  }
+  const { championId, champion } = liveGame;
+
+  const haste = activePlayer.championStats.abilityHaste || 0;
+  const ab = activePlayer.abilities || {};
+  const key = [haste, ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0), JSON.stringify(gameMods)].join('|');
+  if (key === liveGame.key) return 'unchanged';
+  liveGame.key = key;
+
+  const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods);
+  return {
+    status: 'in-game',
+    port: creds.port,
+    championId,
+    championName: championNames[championId] || champion.name,
+    abilityHaste: Math.round(haste * 10) / 10,
+    reduction,
+    rows,
+    pairs: computePairs(rows, haste, gameMods),
+    mods: gameMods,
+    augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, key: a.key || '' })),
+  };
+}
+
+// Name + rank for one player; rank is null until the background lookup lands.
+function playerInfo(puuid, fallbackName) {
+  const r = ranked.get(creds, puuid);
+  return {
+    name: (r && r.name) || fallbackName || '',
+    rank: r ? { queue: r.queue, tier: r.tier, division: r.division, lp: r.lp } : null,
+  };
+}
+
+async function buildLobbyState(phase) {
+  let lobby;
+  try {
+    lobby = await request(creds, 'GET', '/lol-lobby/v2/lobby');
+  } catch (e) {
+    return null;
+  }
+  const localPuuid = lobby && lobby.localMember && lobby.localMember.puuid;
+  const members = ((lobby && lobby.members) || [])
+    .filter((m) => m.puuid)
+    .map((m) => ({
+      isLocal: m.puuid === localPuuid,
+      isLeader: !!m.isLeader,
+      ...playerInfo(m.puuid, m.gameName || m.summonerName),
+    }));
+  return { status: 'lobby', phase, members };
 }
 
 function buildState(sess) {
@@ -165,6 +487,8 @@ function buildState(sess) {
   const team = myTeam.map((p) => ({
     championId: p.championId || 0,
     isLocal: p.cellId === localCellId,
+    // puuid can be empty when names are hidden in champ select
+    ...(p.puuid ? playerInfo(p.puuid, p.gameName) : { name: '', rank: null }),
   }));
   return {
     status: 'champ-select',
@@ -175,6 +499,9 @@ function buildState(sess) {
     bench,
     team,
     rerolls: me.rerollsRemaining != null ? me.rerollsRemaining : 0,
+    favorites: settings.get().favorites,
+    autoSwap: settings.get().autoSwap,
+    autoMsg,
   };
 }
 
@@ -202,19 +529,56 @@ ipcMain.handle('reroll', async () => {
   }
 });
 
+ipcMain.handle('get-settings', async () => {
+  const champions = Object.entries(championNames)
+    .map(([id, name]) => ({ id: parseInt(id, 10), name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  return {
+    settings: settings.get(),
+    port: creds ? creds.port : 0,
+    champions,
+    spells: creds ? await getSpellList() : [],
+  };
+});
+
+ipcMain.handle('set-settings', (_e, patch) => {
+  const next = settings.update(patch || {});
+  // spell settings changed: apply again in the current champ select
+  if (patch && ['autoSpells', 'spell1Id', 'spell2Id', 'championSpells'].some((k) => k in patch)) spellsAppliedFor = 0;
+  if (lastSess) onChampSelectSession(lastSess); // e.g. a new favorite already on the bench
+  return next;
+});
+
+// In-game modifiers (augments, extra haste): recompute and push immediately.
+ipcMain.handle('set-mods', async (_e, patch) => {
+  gameMods = normalizeMods({ ...gameMods, ...(patch || {}) });
+  if (liveGame) {
+    const game = await buildGameState();
+    if (game && game !== 'unchanged') send('state', game);
+  }
+  return gameMods;
+});
+
+// Fold / unfold the window (title bar stays). height: title bar height in px.
+ipcMain.on('toggle-collapse', (_e, height) => {
+  if (height > 20 && height < 80) titleHeight = Math.round(height);
+  collapsed[windowMode] = !collapsed[windowMode];
+  applyCollapse();
+});
+
 ipcMain.on('close-app', () => app.quit());
 
 app.whenReady().then(() => {
+  settings.load(app.getPath('userData'));
   setupLcuNetwork();
   createWindow();
-  poll();
-  pollTimer = setInterval(poll, 1000);
+  pollLoop();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (pollTimer) clearInterval(pollTimer);
+  if (pollTimer) clearTimeout(pollTimer);
   app.quit();
 });

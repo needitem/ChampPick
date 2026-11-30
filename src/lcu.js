@@ -52,7 +52,9 @@ function getCredentials() {
 }
 
 // Promise-based HTTPS request to the LCU. Self-signed cert is expected.
-function request(creds, method, apiPath, body) {
+// opts.timeout (ms): some endpoints (other players' match history) fetch from
+// Riot servers on first call and can take 10s+.
+function request(creds, method, apiPath, body, opts = {}) {
   return new Promise((resolve, reject) => {
     const data = body != null ? JSON.stringify(body) : null;
     const headers = {
@@ -71,7 +73,7 @@ function request(creds, method, apiPath, body) {
         method,
         headers,
         rejectUnauthorized: false,
-        timeout: 4000,
+        timeout: opts.timeout || 4000,
       },
       (res) => {
         let chunks = '';

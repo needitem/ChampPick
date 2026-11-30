@@ -6,5 +6,10 @@ contextBridge.exposeInMainWorld('champpick', {
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   swap: (championId) => ipcRenderer.invoke('swap', championId),
   reroll: () => ipcRenderer.invoke('reroll'),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
+  setMods: (patch) => ipcRenderer.invoke('set-mods', patch),
+  toggleCollapse: (titleHeight) => ipcRenderer.send('toggle-collapse', titleHeight),
+  onCollapsed: (cb) => ipcRenderer.on('collapsed', (_e, v) => cb(v)),
   close: () => ipcRenderer.send('close-app'),
 });

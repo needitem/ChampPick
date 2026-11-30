@@ -4,6 +4,10 @@ const { app, BrowserWindow, ipcMain, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { getCredentials, request } = require('./lcu');
+
+// Plain 2D overlay: software rendering is enough and saves the GPU process
+// (~100 MB). Must run before the app is ready.
+app.disableHardwareAcceleration();
 const liveclient = require('./liveclient');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
@@ -131,6 +135,10 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
+  // a (re)loaded page has no state yet: allow the next identical payload through
+  win.webContents.on('did-finish-load', () => {
+    lastStateJson = '';
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -149,8 +157,17 @@ function setupLcuNetwork() {
   });
 }
 
+// 'state' is pushed every poll / WebSocket event; skip identical payloads so
+// the renderer only rebuilds its DOM when something actually changed.
+let lastStateJson = '';
 function send(channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (!win || win.isDestroyed()) return;
+  if (channel === 'state') {
+    const json = JSON.stringify(payload);
+    if (json === lastStateJson) return;
+    lastStateJson = json;
+  }
+  win.webContents.send(channel, payload);
 }
 
 async function refreshCreds() {

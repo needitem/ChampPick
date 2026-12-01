@@ -29,8 +29,10 @@ Riot이 제공하는 로컬 API만 사용합니다. 클라이언트 API(LCU)와 
 
 ## 1. 설치·실행
 
-1. [Releases](https://github.com/needitem/ChampPick/releases)에서 최신 `ChampPick-win-x64.zip`을 받아 압축을 풉니다.
-2. 폴더 안의 `ChampPick.exe`를 실행합니다. 설치는 필요 없습니다. 옮길 때는 **폴더째** 옮기세요.
+1. [Releases](https://github.com/needitem/ChampPick/releases)에서 최신 `ChampPick-<버전>-portable.exe`를 받습니다.
+2. 받은 exe를 바로 실행합니다. 설치나 압축 해제가 필요 없는 단일 파일이고, 필요한 파일이 모두 들어 있습니다.
+   - 실행할 때마다 임시 폴더에 풀리므로 첫 화면까지 몇 초 걸릴 수 있습니다.
+   - 더 빠른 실행을 원하면 `ChampPick-<버전>-x64.zip`을 받아 **새 폴더에 압축을 모두 푼 뒤** 그 안의 `ChampPick.exe`를 실행하세요. zip 안에서 exe를 바로 실행하면 파일을 찾지 못해 실행되지 않습니다.
 3. 롤 클라이언트를 켜 두면 자동으로 연결됩니다. 제목줄 왼쪽 점이 **초록색**이면 연결된 상태입니다.
 
 - 게임 화면 위에 띄우려면 롤을 **테두리 없는 창 모드**로 실행하세요. 전체 화면 모드에서는 가려질 수 있습니다.

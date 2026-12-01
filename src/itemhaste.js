@@ -19,9 +19,7 @@ const PATTERNS = {
 // immobilizing effect.
 const IMMOBILE_RE = /기절|속박|공중으로|띄웁|에어본|제압|수면|이동 불가|밀쳐|끌어당|도발|매혹|공포/;
 
-// Riot's own spell tag for "immobilizing" skills (what 제국의 명령 checks),
-// read from the champion's game data published by CommunityDragon.
-const IMMOBILE_TAG = 'Trait_ImmobilizingCCSpell';
+// Champion game data published by CommunityDragon (Riot spell tags).
 const BIN_URL = 'https://raw.communitydragon.org/latest/game/data/characters/';
 
 function plain(html) {
@@ -77,33 +75,56 @@ function getJson(url, timeoutMs = 8000) {
   });
 }
 
-// bin: characters/<alias>/<alias>.bin.json -> keys whose spell has IMMOBILE_TAG
-function immobileKeysFromBin(bin, alias) {
+// Riot spell tags (game data) that matter for cooldown math.
+//   immobile: what 제국의 명령 checks (both tag spellings exist, e.g. 야스오 Q)
+//   dash:     돌진/점멸형 스킬 for the 돌진 augment (best effort: not every
+//             dash carries a tag)
+//   noHaste:  the skill's cooldown ignores ability haste
+const TRAIT_TAGS = {
+  immobile: ['Trait_ImmobilizingCCSpell', 'Trait_ImmobilizingCCAbility'],
+  dash: ['Trait_PlayerSelectedDashDirection', 'Trait_PositiveEffect_Teleport'],
+  noHaste: ['Trait_NotBenefitFromHaste'],
+};
+
+// bin: characters/<alias>/<alias>.bin.json -> { immobileKeys, dashKeys, noHasteKeys }
+function traitsFromBin(bin, alias) {
   const rec = Object.values(bin || {}).find((v) => v && v.__type === 'CharacterRecord');
   const names = (rec && rec.spellNames) || [];
   const byPath = new Map(Object.entries(bin).map(([k, v]) => [k.toLowerCase(), v]));
-  const out = [];
+  const out = { immobileKeys: [], dashKeys: [], noHasteKeys: [] };
   names.slice(0, 4).forEach((name, i) => {
     const spell = byPath.get(('characters/' + alias + '/spells/' + name).toLowerCase());
     const tags = spell && ((spell.mSpell && spell.mSpell.mSpellTags) || spell.mSpellTags);
     const json = tags ? JSON.stringify(tags) : JSON.stringify(spell || '');
-    if (json.includes(IMMOBILE_TAG)) out.push('QWER'[i]);
+    const key = 'QWER'[i];
+    if (TRAIT_TAGS.immobile.some((t) => json.includes('"' + t + '"'))) out.immobileKeys.push(key);
+    if (TRAIT_TAGS.dash.some((t) => json.includes('"' + t + '"'))) out.dashKeys.push(key);
+    if (TRAIT_TAGS.noHaste.some((t) => json.includes('"' + t + '"'))) out.noHasteKeys.push(key);
   });
   return out;
 }
 
-const binCache = new Map(); // alias -> Promise<keys[]>
+// Back-compat helper used by older callers/tests.
+function immobileKeysFromBin(bin, alias) {
+  return traitsFromBin(bin, alias).immobileKeys;
+}
+
+const binCache = new Map(); // alias -> Promise<traits>
 
 // alias: LCU champion json "alias" (e.g. "MonkeyKing"). Cached per session.
-function fetchImmobileKeys(alias) {
+function fetchSpellTraits(alias) {
   const a = String(alias || '').toLowerCase();
   if (!a) return Promise.reject(new Error('no alias'));
   if (!binCache.has(a)) {
-    const p = getJson(BIN_URL + a + '/' + a + '.bin.json').then((bin) => immobileKeysFromBin(bin, a));
+    const p = getJson(BIN_URL + a + '/' + a + '.bin.json').then((bin) => traitsFromBin(bin, a));
     p.catch(() => binCache.delete(a)); // allow a retry later
     binCache.set(a, p);
   }
   return binCache.get(a);
+}
+
+function fetchImmobileKeys(alias) {
+  return fetchSpellTraits(alias).then((t) => t.immobileKeys);
 }
 
 // champion: LCU champion json -> e.g. ['Q', 'E'] (fallback guess)
@@ -114,4 +135,12 @@ function guessImmobileKeys(champion) {
     .filter((k) => ['Q', 'W', 'E', 'R'].includes(k));
 }
 
-module.exports = { parseItemEffects, sumItemHaste, guessImmobileKeys, fetchImmobileKeys, immobileKeysFromBin };
+module.exports = {
+  parseItemEffects,
+  sumItemHaste,
+  guessImmobileKeys,
+  fetchImmobileKeys,
+  fetchSpellTraits,
+  traitsFromBin,
+  immobileKeysFromBin,
+};

@@ -359,41 +359,6 @@ body {
 }
 
 /* In-game modifiers (augments / extra haste) */
-.aug-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-.aug {
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 8px;
-  font-size: 11px;
-  font-family: inherit;
-  color: #8a93a3;
-  background: #1e2330;
-  border: 1px solid #3c4250;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.aug em {
-  font-style: normal;
-  font-weight: 700;
-  color: #666c78;
-}
-.aug:hover {
-  border-color: #c8aa6e;
-}
-.aug.on {
-  color: #10141c;
-  background: #f5d76e;
-  border-color: #f5d76e;
-}
-.aug.on em {
-  color: #10141c;
-}
 
 /* Summoner spells (D/F per champion) */
 .spell-list {
@@ -458,89 +423,246 @@ body.collapsed #panel {
 }
 
 /* Archmage panel */
-.am-title {
-  margin: 4px 0 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #c8aa6e;
-}
-.am-card {
-  padding: 7px 9px;
-  border: 1px solid #c8aa6e;
-  border-radius: 8px;
-  background: rgba(200, 170, 110, 0.08);
-}
-.am-head {
-  margin-bottom: 5px;
-  font-size: 12px;
-  color: #e6e6e6;
-}
-.am-head b {
-  font-size: 14px;
-  color: #fff;
-}
-.am-line {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 1.7;
-}
-.am-line span:first-child {
-  width: 74px;
-  color: #8a93a3;
-}
-.am-line b {
-  font-size: 13px;
-  color: #7fd3ff;
-}
-.am-line em {
-  font-size: 10px;
-  font-style: normal;
-  color: #f5d76e;
-}
-.am-sub {
-  margin: 9px 0 3px;
-  font-size: 10px;
-  color: #7a8190;
-}
-.am-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 1.8;
-}
-.am-keys {
-  width: 40px;
-  font-weight: 700;
-  color: #e6e6e6;
-}
-.am-lv {
-  width: 52px;
-  color: #aab1bf;
-}
-.am-req {
-  width: 30px;
-  font-weight: 700;
-  color: #7fd3ff;
-  text-align: right;
-}
-.am-line .ok,
-.am-row .ok,
-.am-line .short,
-.am-row .short {
-  margin-left: auto;
-  font-size: 10px;
-}
 .ok {
   color: #2ecc71;
 }
 .short {
   color: #e67e22;
 }
-.am-items {
-  margin-top: 6px;
-  font-size: 10px;
+.fav-badge.off {
+  color: #e6e6e6;
+  background: #5a606c;
+}
+
+/* ---- In-game compact panel ---- */
+body.in-game #panel {
+  background: rgba(16, 20, 28, 0.72);
+  border-color: rgba(60, 66, 80, 0.6);
+  box-shadow: none;
+}
+body.in-game #titlebar {
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+body.in-game .title {
+  font-size: 11px;
+}
+body.in-game #content {
+  padding: 4px 8px 6px;
+}
+.am-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+.am-table th {
+  padding: 1px 3px;
+  font-weight: 400;
+  font-size: 9.5px;
+  color: #7a8190;
+  text-align: left;
+}
+.am-table td {
+  padding: 1px 3px;
+  color: #c4cad4;
+  white-space: nowrap;
+}
+.am-table .num,
+.am-table th:nth-child(3),
+.am-table th:nth-child(4) {
+  text-align: right;
+}
+.am-table tr.top td {
+  color: #fff;
+  font-weight: 700;
+}
+.am-table tr.top td:first-child {
   color: #f5d76e;
+}
+.am-table .short {
+  color: #e67e22;
+}
+.am-table .ok {
+  color: #2ecc71;
+}
+.am-note {
+  margin: 2px 3px 4px;
+  font-size: 9.5px;
+  color: #f5d76e;
+}
+.aug-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+}
+.aug-label {
+  width: 26px;
+  font-size: 9.5px;
+  color: #7a8190;
+}
+.aug {
+  -webkit-app-region: no-drag;
+  flex: 1;
+  padding: 2px 0;
+  font-size: 10px;
+  font-family: inherit;
+  color: #8a93a3;
+  background: rgba(30, 35, 48, 0.8);
+  border: 1px solid #3c4250;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.aug em {
+  margin-left: 2px;
+  font-style: normal;
+  font-weight: 700;
+  color: #666c78;
+}
+.aug:hover {
+  border-color: #c8aa6e;
+}
+.aug.on {
+  color: #10141c;
+  background: #f5d76e;
+  border-color: #f5d76e;
+}
+.aug.on em {
+  color: #10141c;
+}
+.am-table tr.top td.short {
+  color: #e67e22;
+}
+.am-table tr.top td.ok {
+  color: #2ecc71;
+}
+
+/* In game: only a thin drag strip with the fold button, and a more
+   transparent panel. Text gets a shadow so it stays readable on the map. */
+body.in-game #conn,
+body.in-game .title,
+body.in-game #gear,
+body.in-game #close {
+  display: none;
+}
+body.in-game #titlebar {
+  padding: 0 4px;
+  background: transparent;
+  border-bottom: none;
+}
+body.in-game #fold {
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 14px;
+}
+body.in-game #panel {
+  background: rgba(16, 20, 28, 0.45);
+  border-color: rgba(60, 66, 80, 0.35);
+}
+body.in-game #content {
+  padding-top: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+body.in-game .aug {
+  background: rgba(30, 35, 48, 0.55);
+}
+body.in-game .aug.on {
+  background: rgba(245, 215, 110, 0.9);
+  text-shadow: none;
+}
+body.in-game #fold {
+  color: #e6e6e6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+body.in-game .am-table th,
+body.in-game .aug-label {
+  color: #b8bfcb;
+}
+
+/* Augment section header (fold toggle + what is on) */
+.aug-head {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 2px 3px;
+  font-size: 10px;
+  font-family: inherit;
+  text-align: left;
+  color: #b8bfcb;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.aug-head:hover {
+  color: #fff;
+}
+.aug-sum {
+  overflow: hidden;
+  color: #f5d76e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.aug-sum.none {
+  color: #7a8190;
+}
+
+/* Folded window = one small dot (the window is clipped to it by main). */
+body.collapsed #panel {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+body.collapsed #titlebar {
+  padding: 2px;
+  background: transparent;
+  border: none;
+}
+body.collapsed #conn,
+body.collapsed .title,
+body.collapsed .spacer,
+body.collapsed #gear,
+body.collapsed #close {
+  display: none;
+}
+body.collapsed #fold {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin-left: auto;
+  font-size: 0; /* hide the arrow glyph */
+  background: radial-gradient(circle, #f5d76e 0 4px, rgba(16, 20, 28, 0.55) 4.5px);
+  border: 1px solid rgba(245, 215, 110, 0.6);
+  border-radius: 50%;
+}
+body.collapsed #fold:hover {
+  background: radial-gradient(circle, #fff 0 4px, rgba(16, 20, 28, 0.7) 4.5px);
+}
+
+/* In game: never scroll; main fits the window to the content instead. */
+body.in-game #content {
+  overflow: hidden;
+}
+/* In game text, 1px smaller */
+.am-table {
+  font-size: 9.5px;
+}
+.am-table th {
+  font-size: 8.5px;
+}
+.am-note,
+.aug-label {
+  font-size: 8.5px;
+}
+.aug,
+.aug-head {
+  font-size: 9px;
+}
+/* Augment buttons size to their (one-line) label */
+.aug {
+  flex: 1 1 auto;
+  padding: 2px 4px;
+  white-space: nowrap;
 }

@@ -3,27 +3,50 @@
 // Pure cooldown math, kept free of Electron/network so it can be tested alone.
 //
 // Per-skill haste H = general haste (from the live API)
-//                   + augment haste for that skill (빵과 버터/잼/치즈: Q/W/E +100)
+//                   + augment haste for that skill (빵 시리즈, 펜타킬, 궁극기 증강 …)
 //                   + item haste for that skill (궁극기 / 기본 스킬 / 이동 불가)
 // actual = base * (100 / (100 + H) - c)
 //   c = extra cooldown reduction additive with haste reduction
 //       (순수주의자 10%p, same model as dududurit.netlify.app)
+// Skills tagged "not affected by haste" in game data use H = 0.
 // Base values come from the client's champion data (cooldownCoefficients per
 // rank). Ammo (charge) skills use their recharge time instead.
 
 const KEYS = ['Q', 'W', 'E', 'R'];
 
-// 아수라장 augments that change cooldowns (values: 확인 필요 each patch).
-// Each "bread" augment gives +100 ability haste to one basic ability.
+// 아수라장 augments that change one skill's cooldown. Values: LoL wiki
+// MayhemAugmentData; Korean names: the client string table (kiwi_*_name).
+// Pentakill: +20 to one skill each (its names were not found in the current
+// client strings, so the English names are kept).
+// General ability haste augments (되풀이, 무한 반복, 유레카 …) are already part
+// of the live API haste.
+//   key:    the skill it applies to
+//   target: 'dash' = every dash/blink skill (from game data tags)
+//   group:  UI row
 const AUGMENTS = [
-  { id: 'breadAndButter', label: '빵과 버터', key: 'Q', haste: 100 },
-  { id: 'breadAndJam', label: '빵과 잼', key: 'W', haste: 100 },
-  { id: 'breadAndCheese', label: '빵과 치즈', key: 'E', haste: 100 },
-  { id: 'purist', label: '순수주의자', cdr: 0.1 }, // extra 10%p, additive with haste reduction
+  { id: 'breadAndButter', label: '빵과 버터', short: '버터', key: 'Q', haste: 100, group: 'bread' },
+  { id: 'breadAndJam', label: '빵과 잼', short: '잼', key: 'W', haste: 100, group: 'bread' },
+  { id: 'breadAndCheese', label: '빵과 치즈', short: '치즈', key: 'E', haste: 100, group: 'bread' },
+  { id: 'pentakillHeavy', label: '펜타킬: HEAVY (Q 가속 +20)', short: 'Q', key: 'Q', haste: 20, group: 'penta' },
+  { id: 'pentakillPower', label: '펜타킬: POWER (W 가속 +20)', short: 'W', key: 'W', haste: 20, group: 'penta' },
+  { id: 'pentakillThrash', label: '펜타킬: THRASH (E 가속 +20)', short: 'E', key: 'E', haste: 20, group: 'penta' },
+  { id: 'pentakillDoom', label: '펜타킬: DOOM (R 가속 +20)', short: 'R', key: 'R', haste: 20, group: 'penta' },
+  { id: 'ultimateRecursion', label: '궁극의 반복 (궁극기 가속 +50)', short: '궁극의 반복', key: 'R', haste: 50, group: 'ult' },
+  { id: 'stuckInHere', label: '도망갈 수 없어 (궁극기 가속 +30)', short: '도망갈 수 없어', key: 'R', haste: 30, group: 'ult' },
+  { id: 'ultimateAwakening', label: '궁극의 각성 (궁극기 가속 +30)', short: '궁극의 각성', key: 'R', haste: 30, group: 'ult' },
+  { id: 'dashing', label: '돌진 (돌진·점멸 스킬 가속 +175)', short: '돌진', target: 'dash', haste: 175, group: 'etc' },
+  { id: 'purist', label: '순수주의자 - 마법사 (쿨타임 10%p 추가 감소)', short: '순수주의자', cdr: 0.1, group: 'etc' },
 ];
 const ARCHMAGE_REFUND = 0.3; // 대마법사: 30% of the cast skill's base cooldown
 
-const DEFAULT_MODS = Object.fromEntries(AUGMENTS.map((a) => [a.id, false]));
+// 가속 추구 (Pursuit of Haste): quest per ability, +80 haste after 10 hits and
+// +80 more after 20 more hits (wiki data, 확인 필요 each patch).
+const PURSUIT_STEPS = [0, 80, 160];
+
+const DEFAULT_MODS = {
+  ...Object.fromEntries(AUGMENTS.map((a) => [a.id, false])),
+  pursuit: { Q: 0, W: 0, E: 0, R: 0 },
+};
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -31,13 +54,22 @@ function round2(n) {
 
 function normalizeMods(m) {
   const src = m || {};
-  return Object.fromEntries(AUGMENTS.map((a) => [a.id, !!src[a.id]]));
+  const out = Object.fromEntries(AUGMENTS.map((a) => [a.id, !!src[a.id]]));
+  const pur = src.pursuit || {};
+  out.pursuit = Object.fromEntries(KEYS.map((k) => [k, PURSUIT_STEPS.includes(pur[k]) ? pur[k] : 0]));
+  return out;
 }
 
 // Haste added on top of the general ability haste for one skill.
-// items: { ult, basic, immobile, immobileKeys: ['Q', ...] } (optional)
+// items (optional): { ult, basic, immobile, immobileKeys, dashKeys }
 function extraHaste(key, mods, items) {
-  let h = AUGMENTS.reduce((sum, a) => (mods[a.id] && a.key === key ? sum + a.haste : sum), 0);
+  const dashKeys = (items && items.dashKeys) || [];
+  let h = 0;
+  for (const a of AUGMENTS) {
+    if (!mods[a.id] || !a.haste) continue;
+    if (a.key === key || (a.target === 'dash' && dashKeys.includes(key))) h += a.haste;
+  }
+  h += (mods.pursuit && mods.pursuit[key]) || 0;
   if (items) {
     h += key === 'R' ? items.ult || 0 : items.basic || 0;
     if ((items.immobileKeys || []).includes(key)) h += items.immobile || 0;
@@ -84,16 +116,19 @@ function rankCooldowns(spell, key) {
 
 // champion: LCU /lol-game-data/assets/v1/champions/{id}.json
 // abilities: activeplayer.abilities ({ Q: { abilityLevel }, ... })
+// items: item haste + spell traits (see extraHaste), noHasteKeys optional
 function computeAll(champion, abilities, abilityHaste, modsIn, items) {
   const mods = normalizeMods(modsIn);
   const cdr = extraCdr(mods);
+  const noHasteKeys = (items && items.noHasteKeys) || [];
   const spells = (champion && champion.spells) || [];
   const reduction = round2((1 - cooldownFactor(abilityHaste, cdr)) * 100);
   const rows = KEYS.map((key) => {
     const spell = spells.find((s) => (s.spellKey || '').toUpperCase() === key) || null;
     const level = (abilities && abilities[key] && abilities[key].abilityLevel) || 0;
-    const extra = extraHaste(key, mods, items);
-    const haste = (abilityHaste || 0) + extra;
+    const noHaste = noHasteKeys.includes(key);
+    const extra = noHaste ? 0 : extraHaste(key, mods, items);
+    const haste = noHaste ? 0 : (abilityHaste || 0) + extra;
     const cd = spell ? spellCooldown(spell, level, haste, cdr) : { base: 0, actual: 0, isAmmo: false, maxAmmo: 0 };
     return {
       key,
@@ -102,6 +137,7 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
       name: spell ? spell.name : key,
       iconPath: spell ? spell.abilityIconPath : null,
       extraHaste: extra,
+      noHaste,
       haste: round2(haste),
       ...cd,
     };
@@ -114,18 +150,20 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
 // given each skill's extra haste and the additive cdr.
 //   cd(B) = B * (100 / (100 + AH + eB) - c) <= p * A
 //   => AH >= 100 / (p * A / B + c) - 100 - eB
+// A skill that ignores haste either always qualifies or never does.
 function requiredHaste(a, b, opts = {}) {
   const p = opts.refund != null ? opts.refund : 0.3;
   const c = opts.cdr != null ? opts.cdr : opts.purist ? 0.1 : 0;
   const ea = opts.extraA || 0;
   const eb = opts.extraB || 0;
   if (!(a > 0) || !(b > 0)) return null;
-  const need = (x, y, ey) => {
+  const need = (x, y, ey, yNoHaste) => {
+    if (yNoHaste) return y * Math.max(0, 1 - c) <= p * x + 1e-9 ? -Infinity : Infinity;
     const k = (p * x) / y + c;
     if (k <= 0) return Infinity;
     return k >= 1 ? -Infinity : 100 / k - 100 - ey; // k >= 1: reset even with 0 haste
   };
-  const req = Math.max(need(a, b, eb), need(b, a, ea));
+  const req = Math.max(need(a, b, eb, opts.noHasteB), need(b, a, ea, opts.noHasteA));
   if (!Number.isFinite(req)) return req > 0 ? null : 0;
   // epsilon guards float noise (e.g. 150.0000001 must stay 150)
   return Math.max(0, Math.ceil(req - 1e-9));
@@ -144,7 +182,13 @@ function computePairs(rows, abilityHaste, modsIn) {
     for (let j = i + 1; j < rows.length; j++) {
       const a = rows[i];
       const b = rows[j];
-      const o = { ...opts, extraA: a.extraHaste || 0, extraB: b.extraHaste || 0 };
+      const o = {
+        ...opts,
+        extraA: a.extraHaste || 0,
+        extraB: b.extraHaste || 0,
+        noHasteA: !!a.noHaste,
+        noHasteB: !!b.noHaste,
+      };
 
       // Skill points cannot be taken back: only levels >= the current ones.
       const minA = Math.max(1, a.level || 0);
@@ -181,6 +225,7 @@ function computePairs(rows, abilityHaste, modsIn) {
 
 module.exports = {
   AUGMENTS,
+  PURSUIT_STEPS,
   DEFAULT_MODS,
   normalizeMods,
   spellCooldown,

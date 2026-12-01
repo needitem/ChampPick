@@ -52,18 +52,18 @@ function spellSelect(slot, value) {
   );
 }
 
-// One D/F row. key: 'default' or a champion id.
+// Spells a newly registered champion starts with (점멸 D, 표식 F); edit after adding.
+const NEW_CHAMP_SPELLS = { spell1Id: 4, spell2Id: 32 };
+
+// One D/F row for a champion id.
 function spellRow(key, pair) {
-  const isDefault = key === 'default';
   return (
     '<div class="spell-row" data-key="' + key + '">' +
-      (isDefault
-        ? '<span class="spell-who">기본</span>'
-        : champIcon(key) + '<span class="spell-who">' + esc(champName(key)) + '</span>') +
+      champIcon(key) + '<span class="spell-who">' + esc(champName(key)) + '</span>' +
       '<span class="slot">D</span>' + spellSelect('d', pair.spell1Id) +
       '<span class="slot">F</span>' + spellSelect('f', pair.spell2Id) +
       '<button class="iconbtn" data-act="flip" title="D/F 바꾸기">&#8646;</button>' +
-      (isDefault ? '<span class="iconbtn-spacer"></span>' : '<button class="iconbtn" data-act="del" title="삭제">&#10005;</button>') +
+      '<button class="iconbtn" data-act="del" title="삭제">&#10005;</button>' +
     '</div>'
   );
 }
@@ -94,12 +94,10 @@ function renderSettings() {
   html.push('<div class="grid" id="fav-results"></div>');
 
   html.push('<div class="section-label">소환사 주문</div>');
-  html.push('<label class="opt"><input type="checkbox" id="opt-spells"' + (st.autoSpells ? ' checked' : '') + ' /> 픽창에서 스펠 자동 설정 (교체 시 챔피언별로 다시 적용)</label>');
+  html.push('<div class="hint">등록한 챔피언이 되면 픽창에서 D/F를 자동으로 맞춥니다. 등록 안 된 챔피언은 건드리지 않습니다.</div>');
   html.push('<div class="spell-list">');
-  html.push(spellRow('default', { spell1Id: st.spell1Id, spell2Id: st.spell2Id }));
   for (const [id, pair] of Object.entries(st.championSpells)) html.push(spellRow(parseInt(id, 10), pair));
   html.push('</div>');
-  html.push('<div class="hint">등록 안 된 챔피언은 기본 스펠을 씁니다.</div>');
   html.push('<input type="text" id="spell-search" class="search" placeholder="챔피언별 스펠 추가 (예: 신드라)" />');
   html.push('<div class="grid" id="spell-results"></div>');
   if (!cfg.port) html.push('<div class="hint">클라이언트 연결 후 챔피언·스펠 목록이 표시됩니다.</div>');
@@ -107,7 +105,6 @@ function renderSettings() {
   contentEl.innerHTML = html.join('');
 
   document.getElementById('opt-swap').onchange = (e) => saveSettings({ autoSwap: e.target.checked });
-  document.getElementById('opt-spells').onchange = (e) => saveSettings({ autoSpells: e.target.checked });
 
   contentEl.querySelectorAll('.fav-row button').forEach((btn) => {
     btn.onclick = () => {
@@ -126,19 +123,18 @@ function renderSettings() {
     saveSettings({ favorites: st.favorites.concat(id) })
   );
   bindSearch('spell-search', 'spell-results', (c) => !st.championSpells[c.id], (id) =>
-    saveSpellPair(id, { spell1Id: st.spell1Id, spell2Id: st.spell2Id })
+    saveSpellPair(id, { ...NEW_CHAMP_SPELLS })
   );
 }
 
 function saveSpellPair(key, pair) {
-  if (key === 'default') return saveSettings(pair);
   return saveSettings({ championSpells: { ...cfg.settings.championSpells, [key]: pair } });
 }
 
 function bindSpellRow(row) {
-  const key = row.dataset.key === 'default' ? 'default' : parseInt(row.dataset.key, 10);
+  const key = parseInt(row.dataset.key, 10);
   const st = cfg.settings;
-  const cur = key === 'default' ? { spell1Id: st.spell1Id, spell2Id: st.spell2Id } : st.championSpells[key];
+  const cur = st.championSpells[key];
   const dSel = row.querySelector('select[data-slot="d"]');
   const fSel = row.querySelector('select[data-slot="f"]');
   const onChange = (slot) => () => {

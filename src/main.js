@@ -36,6 +36,11 @@ let lastSwapTry = 0;
 let swapRetryTimer = null;
 let spellsAppliedFor = 0; // champion id whose spells were last applied this champ select
 let autoMsg = '';
+// Champions I gave away myself this champ select (bench swap, trade, reroll):
+// auto swap never takes them back.
+const declined = new Set();
+let lastMyChamp = 0; // my champion at the previous session update
+let autoTarget = 0; // champion our own auto swap is currently requesting
 let spellList = null; // summoner spells usable in ARAM / 아수라장
 
 const POLL_MS_FAST = 1000; // champ select: swaps must feel instant
@@ -87,6 +92,8 @@ function applyCollapse() {
     // the panel to the title bar so the rest stays transparent.
     win.setBounds({ ...b, height: titleHeight });
   } else {
+    // Back to a full rectangular window before growing it again.
+    win.setShape([]);
     // Restore the height from before folding. Do not compare with titleHeight:
     // with display scaling the folded window can measure a few px taller.
     const h = expandedHeight[windowMode];
@@ -106,8 +113,11 @@ function setWindowMode(mode) {
   let b = savedBounds[mode];
   if (!b && mode === 'game') {
     const wa = screen.getPrimaryDisplay().workArea;
-    b = { width: 280, height: 372, x: wa.x + wa.width - 290, y: wa.y + Math.round(wa.height * 0.35) };
+    b = { width: 236, height: 176, x: wa.x + wa.width - 246, y: wa.y + Math.round(wa.height * 0.35) };
   }
+  // In game the size is managed by the app (fixed width, height fits the
+  // content), so the user cannot drag the edges; champ select stays resizable.
+  win.setResizable(mode !== 'game');
   if (b) win.setBounds(b);
   applyCollapse();
 }
@@ -306,13 +316,33 @@ function onWsSession(sess) {
 function onChampSelectSession(sess) {
   if (!creds || !sess) return;
   lastSess = sess;
+  trackMyChampion(sess);
   runAutomation(sess);
   setWindowMode('pick');
   setWindowVisible(true);
   send('state', buildState(sess));
 }
 
+// When my champion changes and it was not our auto swap, the previous one
+// was given away on purpose: remember it so auto swap leaves it alone.
+function trackMyChampion(sess) {
+  const me = (sess.myTeam || []).find((p) => p.cellId === sess.localPlayerCellId);
+  const cur = (me && me.championId) || 0;
+  if (!cur || cur === lastMyChamp) return;
+  if (lastMyChamp && cur !== autoTarget) {
+    declined.add(lastMyChamp);
+    if (favRank(lastMyChamp) !== Infinity) {
+      autoMsg = '자동 교체 제외: ' + (championNames[lastMyChamp] || '#' + lastMyChamp);
+    }
+  }
+  if (cur === autoTarget) autoTarget = 0;
+  lastMyChamp = cur;
+}
+
 function resetChampSelect() {
+  declined.clear();
+  lastMyChamp = 0;
+  autoTarget = 0;
   lastSess = null;
   spellsAppliedFor = 0;
   autoMsg = '';
@@ -332,7 +362,8 @@ function pickSwapTarget(sess) {
   if (!me) return 0;
   let best = 0;
   for (const b of sess.benchChampions || []) {
-    if (b.championId > 0 && favRank(b.championId) < favRank(best)) best = b.championId;
+    const id = b.championId;
+    if (id > 0 && !declined.has(id) && favRank(id) < favRank(best)) best = id;
   }
   return best && favRank(best) < favRank(me.championId || 0) ? best : 0;
 }
@@ -348,11 +379,13 @@ async function autoSwap(sess) {
   if (!target) return;
   swapInFlight = true;
   lastSwapTry = Date.now();
+  autoTarget = target; // so the resulting change is not seen as a manual one
   try {
     await request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + target);
     autoMsg = '자동 교체: ' + (championNames[target] || '#' + target);
   } catch (e) {
     // e.g. bench swap still locked or someone else took it: retry shortly
+    autoTarget = 0;
     autoMsg = '자동 교체 재시도 중…';
     if (!swapRetryTimer) {
       swapRetryTimer = setTimeout(() => {
@@ -365,22 +398,21 @@ async function autoSwap(sess) {
   }
 }
 
-// Per-champion spells (D = spell1Id, F = spell2Id), falling back to the default pair.
+// Spells registered for this champion (D = spell1Id, F = spell2Id), or null:
+// champions without an entry keep whatever the client has.
 function desiredSpells(championId) {
-  const st = settings.get();
-  return st.championSpells[championId] || { spell1Id: st.spell1Id, spell2Id: st.spell2Id };
+  return settings.get().championSpells[championId] || null;
 }
 
 // Applied once per champion: again after a swap to another champion, but a
 // manual change in the client for the same champion is left alone.
 async function autoSpells(sess) {
-  const st = settings.get();
-  if (!st.autoSpells) return;
   const me = (sess.myTeam || []).find((p) => p.cellId === sess.localPlayerCellId);
   const champ = me && me.championId;
   if (!champ || spellsAppliedFor === champ) return;
   spellsAppliedFor = champ;
   const want = desiredSpells(champ);
+  if (!want) return;
   if (me.spell1Id === want.spell1Id && me.spell2Id === want.spell2Id) return;
   try {
     await request(creds, 'PATCH', '/lol-champ-select/v1/session/my-selection', want);
@@ -467,15 +499,22 @@ async function buildGameState() {
       return null;
     }
     if (!champion) return null;
-    // Immobilizing skills (for 제국의 명령): Riot's spell tags from game data;
-    // a description-based guess until that arrives or if it cannot be fetched.
-    const game = { championId, champion, key: '', immobileKeys: itemhaste.guessImmobileKeys(champion), immobileExact: false };
+    // Skill traits from Riot's spell tags in game data: immobilizing (제국의
+    // 명령), dash (돌진 augment), not affected by haste. Until they arrive (or
+    // if they cannot be fetched) immobilizing skills are guessed from text.
+    const game = {
+      championId,
+      champion,
+      key: '',
+      traits: { immobileKeys: itemhaste.guessImmobileKeys(champion), dashKeys: [], noHasteKeys: [] },
+      traitsExact: false,
+    };
     liveGame = game;
     itemhaste
-      .fetchImmobileKeys(champion.alias)
-      .then((keys) => {
-        game.immobileKeys = keys;
-        game.immobileExact = true;
+      .fetchSpellTraits(champion.alias)
+      .then((traits) => {
+        game.traits = traits;
+        game.traitsExact = true;
         game.key = ''; // recompute on the next poll
       })
       .catch(() => {});
@@ -492,7 +531,7 @@ async function buildGameState() {
   }
   const items = {
     ...itemhaste.sumItemHaste(itemIds, await getItemEffects()),
-    immobileKeys: liveGame.immobileKeys,
+    ...liveGame.traits,
   };
   const key = [
     haste,
@@ -514,8 +553,8 @@ async function buildGameState() {
     rows,
     pairs: computePairs(rows, haste, gameMods),
     mods: gameMods,
-    augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, key: a.key || '' })),
-    items: { ...items, immobileExact: liveGame.immobileExact },
+    augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
+    items: { ...items, traitsExact: liveGame.traitsExact },
   };
 }
 
@@ -569,6 +608,7 @@ function buildState(sess) {
     team,
     rerolls: me.rerollsRemaining != null ? me.rerollsRemaining : 0,
     favorites: settings.get().favorites,
+    declined: [...declined],
     autoSwap: settings.get().autoSwap,
     autoMsg,
   };
@@ -613,7 +653,7 @@ ipcMain.handle('get-settings', async () => {
 ipcMain.handle('set-settings', (_e, patch) => {
   const next = settings.update(patch || {});
   // spell settings changed: apply again in the current champ select
-  if (patch && ['autoSpells', 'spell1Id', 'spell2Id', 'championSpells'].some((k) => k in patch)) spellsAppliedFor = 0;
+  if (patch && 'championSpells' in patch) spellsAppliedFor = 0;
   if (lastSess) onChampSelectSession(lastSess); // e.g. a new favorite already on the bench
   return next;
 });
@@ -628,11 +668,33 @@ ipcMain.handle('set-mods', async (_e, patch) => {
   return gameMods;
 });
 
+// In-game panel asks for the height its content needs (unfolded only).
+ipcMain.on('fit-height', (_e, h) => {
+  if (!win || win.isDestroyed() || windowMode !== 'game' || collapsed.game) return;
+  const maxH = screen.getDisplayMatching(win.getBounds()).workArea.height;
+  const height = Math.max(60, Math.min(maxH, Math.round(Number(h) || 0)));
+  const b = win.getBounds();
+  if (Math.abs(b.height - height) > 1) win.setBounds({ ...b, height });
+});
+
 // Fold / unfold the window (title bar stays). height: title bar height in px.
 ipcMain.on('toggle-collapse', (_e, height) => {
   if (height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
   applyCollapse();
+});
+
+// Folded: the renderer reports where the small dot is; the window is clipped
+// to that rectangle so the rest is invisible and clicks pass through.
+ipcMain.on('collapse-shape', (_e, r) => {
+  if (!win || win.isDestroyed() || !collapsed[windowMode] || !r) return;
+  const rect = {
+    x: Math.max(0, Math.round(r.x)),
+    y: Math.max(0, Math.round(r.y)),
+    width: Math.max(4, Math.round(r.width)),
+    height: Math.max(4, Math.round(r.height)),
+  };
+  win.setShape([rect]);
 });
 
 ipcMain.on('close-app', () => app.quit());

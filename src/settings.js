@@ -8,9 +8,7 @@ const path = require('path');
 const DEFAULTS = {
   autoSwap: true,
   favorites: [], // champion ids, highest priority first
-  autoSpells: false,
-  spell1Id: 4, // D: 점멸 (default for champions without an override)
-  spell2Id: 32, // F: 표식
+  // Summoner spells per champion; champions without an entry are left alone.
   championSpells: {},
 };
 
@@ -21,7 +19,6 @@ function sanitize(s) {
   const out = { ...DEFAULTS };
   if (!s || typeof s !== 'object') return out;
   out.autoSwap = s.autoSwap !== false;
-  out.autoSpells = !!s.autoSpells;
   if (Array.isArray(s.favorites)) {
     const seen = new Set();
     out.favorites = s.favorites
@@ -29,9 +26,6 @@ function sanitize(s) {
       .filter((v) => v > 0 && !seen.has(v) && seen.add(v))
       .slice(0, 50);
   }
-  const def = sanitizePair(s.spell1Id, s.spell2Id);
-  out.spell1Id = def ? def.spell1Id : DEFAULTS.spell1Id;
-  out.spell2Id = def ? def.spell2Id : DEFAULTS.spell2Id;
   // Per-champion overrides: { [championId]: { spell1Id (D), spell2Id (F) } }
   out.championSpells = {};
   if (s.championSpells && typeof s.championSpells === 'object') {

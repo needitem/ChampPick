@@ -1,6 +1,6 @@
 {
   "name": "champpick",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "LoL ARAM/Brawl champ select overlay - shows bench champions and swaps on click via the local LCU API",
   "main": "src/main.js",
   "scripts": {

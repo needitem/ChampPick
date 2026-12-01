@@ -4,6 +4,7 @@
 //
 // Per-skill haste H = general haste (from the live API)
 //                   + augment haste for that skill (빵과 버터/잼/치즈: Q/W/E +100)
+//                   + item haste for that skill (궁극기 / 기본 스킬 / 이동 불가)
 // actual = base * (100 / (100 + H) - c)
 //   c = extra cooldown reduction additive with haste reduction
 //       (순수주의자 10%p, same model as dududurit.netlify.app)
@@ -34,8 +35,14 @@ function normalizeMods(m) {
 }
 
 // Haste added on top of the general ability haste for one skill.
-function extraHaste(key, mods) {
-  return AUGMENTS.reduce((h, a) => (mods[a.id] && a.key === key ? h + a.haste : h), 0);
+// items: { ult, basic, immobile, immobileKeys: ['Q', ...] } (optional)
+function extraHaste(key, mods, items) {
+  let h = AUGMENTS.reduce((sum, a) => (mods[a.id] && a.key === key ? sum + a.haste : sum), 0);
+  if (items) {
+    h += key === 'R' ? items.ult || 0 : items.basic || 0;
+    if ((items.immobileKeys || []).includes(key)) h += items.immobile || 0;
+  }
+  return h;
 }
 
 function extraCdr(mods) {
@@ -77,7 +84,7 @@ function rankCooldowns(spell, key) {
 
 // champion: LCU /lol-game-data/assets/v1/champions/{id}.json
 // abilities: activeplayer.abilities ({ Q: { abilityLevel }, ... })
-function computeAll(champion, abilities, abilityHaste, modsIn) {
+function computeAll(champion, abilities, abilityHaste, modsIn, items) {
   const mods = normalizeMods(modsIn);
   const cdr = extraCdr(mods);
   const spells = (champion && champion.spells) || [];
@@ -85,7 +92,7 @@ function computeAll(champion, abilities, abilityHaste, modsIn) {
   const rows = KEYS.map((key) => {
     const spell = spells.find((s) => (s.spellKey || '').toUpperCase() === key) || null;
     const level = (abilities && abilities[key] && abilities[key].abilityLevel) || 0;
-    const extra = extraHaste(key, mods);
+    const extra = extraHaste(key, mods, items);
     const haste = (abilityHaste || 0) + extra;
     const cd = spell ? spellCooldown(spell, level, haste, cdr) : { base: 0, actual: 0, isAmmo: false, maxAmmo: 0 };
     return {

@@ -9,6 +9,7 @@ const { getCredentials, request } = require('./lcu');
 // (~100 MB). Must run before the app is ready.
 app.disableHardwareAcceleration();
 const liveclient = require('./liveclient');
+const itemhaste = require('./itemhaste');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
@@ -105,7 +106,7 @@ function setWindowMode(mode) {
   let b = savedBounds[mode];
   if (!b && mode === 'game') {
     const wa = screen.getPrimaryDisplay().workArea;
-    b = { width: 280, height: 340, x: wa.x + wa.width - 290, y: wa.y + Math.round(wa.height * 0.35) };
+    b = { width: 280, height: 372, x: wa.x + wa.width - 290, y: wa.y + Math.round(wa.height * 0.35) };
   }
   if (b) win.setBounds(b);
   applyCollapse();
@@ -421,6 +422,30 @@ function resolveMyChampionId(activePlayer, players) {
   return 0;
 }
 
+// Item id -> skill-specific haste, parsed once from the client's item data.
+let itemEffects = null;
+async function getItemEffects() {
+  if (itemEffects) return itemEffects;
+  try {
+    itemEffects = itemhaste.parseItemEffects(await request(creds, 'GET', '/lol-game-data/assets/v1/items.json'));
+  } catch (e) {
+    return new Map(); // retry next poll
+  }
+  return itemEffects;
+}
+
+// My current item ids; falls back to the (heavier) playerlist.
+async function getMyItemIds(activePlayer) {
+  const riotId = activePlayer.riotId || activePlayer.summonerName;
+  try {
+    return await liveclient.getPlayerItemIds(riotId);
+  } catch (e) {
+    const players = await liveclient.getPlayerList();
+    const me = players.find((p) => p.riotId === riotId || p.summonerName === riotId);
+    return ((me && me.items) || []).map((i) => i.itemID);
+  }
+}
+
 // Returns the panel state, 'unchanged' when nothing relevant changed since
 // the last call, or null while the game is not ready.
 async function buildGameState() {
@@ -442,17 +467,43 @@ async function buildGameState() {
       return null;
     }
     if (!champion) return null;
-    liveGame = { championId, champion, key: '' };
+    // Immobilizing skills (for 제국의 명령): Riot's spell tags from game data;
+    // a description-based guess until that arrives or if it cannot be fetched.
+    const game = { championId, champion, key: '', immobileKeys: itemhaste.guessImmobileKeys(champion), immobileExact: false };
+    liveGame = game;
+    itemhaste
+      .fetchImmobileKeys(champion.alias)
+      .then((keys) => {
+        game.immobileKeys = keys;
+        game.immobileExact = true;
+        game.key = ''; // recompute on the next poll
+      })
+      .catch(() => {});
   }
   const { championId, champion } = liveGame;
 
   const haste = activePlayer.championStats.abilityHaste || 0;
   const ab = activePlayer.abilities || {};
-  const key = [haste, ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0), JSON.stringify(gameMods)].join('|');
+  let itemIds = [];
+  try {
+    itemIds = await getMyItemIds(activePlayer);
+  } catch (e) {
+    /* keep going without item haste */
+  }
+  const items = {
+    ...itemhaste.sumItemHaste(itemIds, await getItemEffects()),
+    immobileKeys: liveGame.immobileKeys,
+  };
+  const key = [
+    haste,
+    ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
+    JSON.stringify(gameMods),
+    JSON.stringify(items),
+  ].join('|');
   if (key === liveGame.key) return 'unchanged';
   liveGame.key = key;
 
-  const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods);
+  const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods, items);
   return {
     status: 'in-game',
     port: creds.port,
@@ -464,6 +515,7 @@ async function buildGameState() {
     pairs: computePairs(rows, haste, gameMods),
     mods: gameMods,
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, key: a.key || '' })),
+    items: { ...items, immobileExact: liveGame.immobileExact },
   };
 }
 

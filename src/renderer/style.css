@@ -539,3 +539,8 @@ body.collapsed #panel {
 .short {
   color: #e67e22;
 }
+.am-items {
+  margin-top: 6px;
+  font-size: 10px;
+  color: #f5d76e;
+}

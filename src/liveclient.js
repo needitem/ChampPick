@@ -54,4 +54,11 @@ async function getPlayerList() {
   return list;
 }
 
-module.exports = { getActivePlayer, getPlayerList };
+// Item ids the given player currently holds (riotId = "name#tag").
+async function getPlayerItemIds(riotId) {
+  const list = await get('/liveclientdata/playeritems?riotId=' + encodeURIComponent(riotId));
+  if (!Array.isArray(list)) throw new Error('bad items');
+  return list.map((i) => i.itemID).filter((id) => id > 0);
+}
+
+module.exports = { getActivePlayer, getPlayerList, getPlayerItemIds };

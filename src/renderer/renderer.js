@@ -237,6 +237,22 @@ function pointsHint(s, p) {
   return parts.length ? parts.join(', ') + ' 더 찍기' : '레벨 완성';
 }
 
+// Skill-specific haste picked up from purchased items, e.g.
+// "아이템 반영: 궁극기 +20 · 기본 스킬 +25 · 이동 불가(E) +20"
+function itemsLine(s) {
+  const it = s.items;
+  if (!it) return '';
+  const parts = [];
+  if (it.ult) parts.push('궁극기 +' + it.ult);
+  if (it.basic) parts.push('기본 스킬 +' + it.basic);
+  if (it.immobile) {
+    const keys = (it.immobileKeys || []).join('') || '없음';
+    parts.push('이동 불가(' + keys + ') +' + it.immobile);
+  }
+  if (!parts.length) return '';
+  return '<div class="am-items" title="' + esc((it.sources || []).join(', ')) + '">아이템 반영: ' + parts.join(' · ') + '</div>';
+}
+
 // Archmage (대마법사) panel. The top pair is the recommendation; the others
 // are alternatives. Every number is labelled so the panel reads on its own.
 function renderCooldowns(s) {
@@ -253,6 +269,7 @@ function renderCooldowns(s) {
         '<div class="am-line"><span>필요 스킬 가속</span><b>' + top.best.required + '</b>' + shortText(s, top.best.required) + '</div>' +
       '</div>'
     );
+    html.push(itemsLine(s));
     const rest = pairs.slice(1, 4);
     if (rest.length) {
       html.push('<div class="am-sub">다른 조합 (목표 레벨 · 필요 가속)</div>');

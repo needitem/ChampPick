@@ -14,7 +14,22 @@ const DEFAULTS = {
   // In-game card panel: size preset and card background strength (%).
   overlay: { size: 'm', opacity: 80 },
   targetPairs: {}, // { [championId]: 'Q+W' } goal pair fixed by the user
+  holdKey: 'lalt', // hold to show the full in-game panel (HOLD_KEYS id)
 };
+
+// Keys that can be held for the full in-game panel: [id, label].
+const HOLD_KEYS = [
+  ['lalt', '왼쪽 Alt'],
+  ['ralt', '오른쪽 Alt'],
+  ['lctrl', '왼쪽 Ctrl'],
+  ['lshift', '왼쪽 Shift'],
+  ['tab', 'Tab'],
+  ['capslock', 'Caps Lock'],
+  ['backquote', '` (물결표 키)'],
+  ['mouse4', '마우스 뒤로 버튼'],
+  ['mouse5', '마우스 앞으로 버튼'],
+  ['off', '사용 안 함'],
+];
 
 const OVERLAY_SIZES = ['s', 'm', 'l'];
 
@@ -38,6 +53,7 @@ function sanitize(s) {
     size: OVERLAY_SIZES.includes(ov.size) ? ov.size : 'm',
     opacity: Number.isFinite(op) ? Math.max(40, Math.min(100, op)) : 80,
   };
+  out.holdKey = HOLD_KEYS.some((k) => k[0] === s.holdKey) ? s.holdKey : 'lalt';
   // Goal pair per champion: { [championId]: 'Q+W' }
   out.targetPairs = {};
   if (s.targetPairs && typeof s.targetPairs === 'object') {
@@ -112,4 +128,4 @@ function update(patch) {
   return current;
 }
 
-module.exports = { load, get, update, sanitize };
+module.exports = { load, get, update, sanitize, HOLD_KEYS };

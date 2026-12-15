@@ -764,3 +764,132 @@ body.in-game #content[data-size='l'] {
 .ed-target .aug {
   min-width: 2.6em;
 }
+
+/* ---- Short view and roomier full view (3-level panel) ----
+   Short view: one number and the items to buy. Full view (hold key): the
+   cards with more space between and inside them. */
+body.in-game #content {
+  gap: 8px;
+  line-height: 1.45;
+}
+.mini {
+  padding: 0.9em 1.05em 0.75em;
+  color: #f1f3f6;
+  cursor: pointer;
+  background: rgba(8, 11, 18, var(--card-op));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+}
+.m-top {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.m-num {
+  font-size: 2.6em;
+  font-weight: 700;
+  line-height: 1;
+  color: #f5d76e;
+  font-variant-numeric: tabular-nums;
+}
+.mini.done .m-num {
+  color: #5fd38d;
+}
+.m-cap {
+  font-size: 0.9em;
+  line-height: 1.3;
+  color: #aab3c2;
+}
+.m-items {
+  margin-top: 0.75em;
+  padding-top: 0.6em;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.m-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding: 0.18em 0;
+  font-size: 1.05em;
+}
+.m-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.m-after {
+  flex: none;
+  font-weight: 700;
+  color: #f5d76e;
+  font-variant-numeric: tabular-nums;
+}
+.m-after.ok {
+  color: #5fd38d;
+}
+.m-none {
+  color: #8f99aa;
+}
+.m-hint {
+  margin-top: 0.6em;
+  font-size: 12px;
+  color: #6f7a8c;
+}
+.card {
+  padding: 0.85em 1em;
+  border-color: rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+}
+.c-label {
+  margin-bottom: 0.15em;
+  font-size: 0.88em;
+  color: #aab3c2;
+}
+.c-big {
+  font-variant-numeric: tabular-nums;
+}
+.c-bar {
+  height: 5px;
+  margin: 0.55em 0 0.45em;
+}
+.c-row {
+  padding: 0.2em 0;
+}
+.c-dim {
+  margin-top: 0.2em;
+  font-size: 0.92em;
+}
+.chips {
+  gap: 6px;
+  margin-top: 0.45em;
+}
+.editor .aug-row,
+.ed-row {
+  gap: 6px;
+  margin: 0.4em 0;
+}
+.ed-notes {
+  margin: 0.55em 0;
+  line-height: 1.5;
+}
+.c-close {
+  -webkit-app-region: no-drag;
+  align-self: flex-end;
+  padding: 0.25em 0.8em;
+  font: inherit;
+  font-size: 0.9em;
+  color: #c9d1dc;
+  cursor: pointer;
+  background: rgba(8, 11, 18, var(--card-op));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+#opt-holdkey {
+  margin: 2px 0 4px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: #e6e6e6;
+  background: #1c2230;
+  border: 1px solid #3c4250;
+  border-radius: 4px;
+}

@@ -74,6 +74,21 @@ function renderSettings() {
   html.push('<label class="opt"><input type="checkbox" id="opt-swap"' + (st.autoSwap ? ' checked' : '') + ' /> 선호 챔피언 자동 교체</label>');
   html.push('<div class="hint">벤치에 더 높은 순위의 선호 챔피언이 나오면 바로 가져옵니다.</div>');
 
+  html.push('<div class="section-label">게임 중 전체 보기 키</div>');
+  const keys = cfg.holdKeys || [];
+  html.push(
+    '<select id="opt-holdkey">' +
+      keys.map(([id, label]) => '<option value="' + esc(id) + '"' + (st.holdKey === id ? ' selected' : '') + '>' + esc(label) + '</option>').join('') +
+      '</select>'
+  );
+  html.push(
+    '<div class="hint">' +
+      (cfg.holdAvailable
+        ? '이 키를 누르고 있는 동안만 게임 패널이 전부 펼쳐집니다. 키 입력은 읽기만 하고 게임에는 그대로 전달됩니다.'
+        : '이 PC에서는 키를 읽을 수 없어, 게임 패널을 눌러서 전체 보기로 바꿉니다.') +
+      '</div>'
+  );
+
   html.push('<div class="section-label">선호 챔피언 (위가 우선)</div>');
   if (!st.favorites.length) {
     html.push('<div class="hint">아래에서 검색해 추가하세요. 픽창 벤치에서 우클릭해도 됩니다.</div>');
@@ -105,6 +120,8 @@ function renderSettings() {
   contentEl.innerHTML = html.join('');
 
   document.getElementById('opt-swap').onchange = (e) => saveSettings({ autoSwap: e.target.checked });
+  const hk = document.getElementById('opt-holdkey');
+  if (hk) hk.onchange = (e) => saveSettings({ holdKey: e.target.value });
 
   contentEl.querySelectorAll('.fav-row button').forEach((btn) => {
     btn.onclick = () => {

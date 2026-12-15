@@ -48,6 +48,14 @@ if (window.champpick.onCollapsed) {
   });
 }
 
+// Hold key down / up (main process polls it in game): full view while held.
+if (window.champpick.onHold) {
+  window.champpick.onHold((v) => {
+    holdActive = v;
+    if (!settingsOpen && lastState && lastState.status === 'in-game') render(lastState);
+  });
+}
+
 document.getElementById('gear').onclick = () => {
   settingsOpen = !settingsOpen;
   document.getElementById('gear').classList.toggle('active', settingsOpen);

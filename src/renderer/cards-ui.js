@@ -19,12 +19,12 @@ const POSITIONS = [
   ['minimap', '미니맵 위'],
 ];
 
-let cardEditOpen = false;
-try {
-  cardEditOpen = localStorage.getItem('cardEdit') === '1';
-} catch (e) {
-  /* storage unavailable: closed */
-}
+// Three levels: folded dot (renderer.js), the short view (left haste and the
+// items to buy), and everything (while the hold key is down, or pinned by a
+// click / the editor being open).
+let holdActive = false;
+let detailPinned = false;
+let cardEditOpen = false; // starts closed each time, so the short view is the default
 
 // "Q 2번, W 1번 더 찍기" / "스킬 레벨 완성"
 function levelTodo(s, p) {
@@ -147,8 +147,47 @@ function keyOrder(p) {
   return i < 0 ? 99 : i;
 }
 
+function holdHint(s) {
+  const h = s.hold || {};
+  return h.available && h.key !== 'off' && h.label ? h.label + ' 누르는 동안 전체 보기' : '눌러서 전체 보기';
+}
+
+// Short view: one big number and the items to buy, nothing else.
+function miniHtml(s) {
+  const pairs = s.pairs || [];
+  if (!pairs.length) {
+    return '<section class="mini" id="mini-open"><div class="m-cap">무한쿨 조합 없음</div><div class="m-hint">' + esc(holdHint(s)) + '</div></section>';
+  }
+  const p = pairs[0];
+  const short = shortOf(s, p);
+  const name = p.keyA + '·' + p.keyB + (p.target ? ' 고정' : '');
+  const html = ['<section class="mini' + (short ? '' : ' done') + '" id="mini-open">'];
+  html.push(
+    '<div class="m-top"><span class="m-num">' + (short ? esc(short) : '가능') + '</span>' +
+      '<span class="m-cap">' + esc(name) + '<br>' + (short ? '남은 가속' : '무한쿨') + '</span></div>'
+  );
+  if (short) {
+    const items = ((s.advice && s.advice.items) || []).slice(0, 2);
+    html.push('<div class="m-items">');
+    if (!items.length) html.push('<div class="m-item m-none">추천 아이템 없음</div>');
+    for (const x of items) {
+      html.push(
+        '<div class="m-item"><span class="m-name">' + esc(x.name) + '</span>' +
+          '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 가능') + '</span></div>'
+      );
+    }
+    html.push('</div>');
+  }
+  html.push('<div class="m-hint">' + esc(holdHint(s)) + '</div></section>');
+  return html.join('');
+}
+
 function cardsHtml(s) {
-  return goalCard(s) + nextCard(s) + augCard(s) + editorHtml(s);
+  if (!(holdActive || detailPinned || cardEditOpen)) return miniHtml(s);
+  const pin = detailPinned && !holdActive
+    ? '<button class="c-close" id="detail-close">간단히 보기</button>'
+    : '';
+  return goalCard(s) + nextCard(s) + augCard(s) + editorHtml(s) + pin;
 }
 
 // After the markup is in place: values that CSP keeps out of inline styles.
@@ -166,15 +205,24 @@ function applyCardStyle(s) {
 }
 
 function bindCards(s) {
+  const mini = document.getElementById('mini-open');
+  if (mini) {
+    mini.onclick = () => {
+      detailPinned = true;
+      if (lastState) render(lastState);
+    };
+  }
+  const close = document.getElementById('detail-close');
+  if (close) {
+    close.onclick = () => {
+      detailPinned = false;
+      if (lastState) render(lastState);
+    };
+  }
   const edit = document.getElementById('card-edit');
   if (edit) {
     edit.onclick = () => {
       cardEditOpen = !cardEditOpen;
-      try {
-        localStorage.setItem('cardEdit', cardEditOpen ? '1' : '0');
-      } catch (e) {
-        /* ignore */
-      }
       if (lastState) render(lastState);
     };
   }

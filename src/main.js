@@ -13,6 +13,7 @@ const itemhaste = require('./itemhaste');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
+const holdkey = require('./holdkey');
 const mechanics = require('./mechanics');
 const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
 
@@ -146,6 +147,36 @@ function setWindowMode(mode) {
   win.setResizable(mode !== 'game');
   if (b) win.setBounds(b);
   applyCollapse();
+  updateHoldPoll();
+}
+
+// Hold key (default 왼쪽 Alt): while it is down the panel shows everything.
+// Polled every 50 ms only in game with the panel unfolded; reading the key
+// state is a single Windows API call (holdkey.js), so the cost is tiny and
+// the game's own input is untouched.
+const HOLD_MS = 50;
+let holdTimer = null;
+let holdDown = false;
+function updateHoldPoll() {
+  const want =
+    !!win && !win.isDestroyed() && windowMode === 'game' && !collapsed.game &&
+    settings.get().holdKey !== 'off' && holdkey.available();
+  if (want && !holdTimer) {
+    holdTimer = setInterval(() => {
+      const down = holdkey.isDown(settings.get().holdKey);
+      if (down !== holdDown) {
+        holdDown = down;
+        send('hold', down);
+      }
+    }, HOLD_MS);
+  } else if (!want && holdTimer) {
+    clearInterval(holdTimer);
+    holdTimer = null;
+  }
+  if (!want && holdDown) {
+    holdDown = false;
+    send('hold', false);
+  }
 }
 
 function createWindow() {
@@ -652,6 +683,7 @@ async function buildGameState() {
     JSON.stringify(gameMods),
     JSON.stringify(items),
     JSON.stringify(settings.get().overlay),
+    settings.get().holdKey,
     data.catalog.length, // advice refreshes once the item catalog has loaded
   ].join('|');
   if (key === liveGame.key) return 'unchanged';
@@ -684,6 +716,11 @@ async function buildGameState() {
     items: { ...items, traitsExact: liveGame.traitsExact },
     advice,
     overlay: settings.get().overlay,
+    hold: {
+      key: settings.get().holdKey,
+      label: holdkey.label(settings.get().holdKey),
+      available: holdkey.available(),
+    },
     mech: { ...liveGame.mech, spinKeys: liveGame.traits.spinKeys, delays: liveGame.delays, castTimes: liveGame.castTimes },
   };
 }
@@ -781,12 +818,15 @@ ipcMain.handle('get-settings', async () => {
     port: creds ? creds.port : 0,
     champions,
     spells: creds ? await getSpellList() : [],
+    holdKeys: settings.HOLD_KEYS,
+    holdAvailable: holdkey.available(),
   };
 });
 
 ipcMain.handle('set-settings', async (_e, patch) => {
   const next = settings.update(patch || {});
-  if (patch && 'overlay' in patch) {
+  if (patch && 'holdKey' in patch) updateHoldPoll();
+  if (patch && ('overlay' in patch || 'holdKey' in patch)) {
     // new size: widen / narrow the in-game window, keeping its right edge
     if (win && !win.isDestroyed() && windowMode === 'game') {
       const b = win.getBounds();
@@ -860,6 +900,7 @@ ipcMain.on('toggle-collapse', (_e, height) => {
   if (Number.isFinite(height) && height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
   applyCollapse();
+  updateHoldPoll();
   if (windowMode === 'game' && !collapsed.game) pollSoon();
 });
 

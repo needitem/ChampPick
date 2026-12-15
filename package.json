@@ -13,6 +13,7 @@
     "electron-builder": "^25.1.8"
   },
   "dependencies": {
+    "koffi": "^2.16.4",
     "ws": "^8.18.0"
   },
   "build": {
@@ -24,7 +25,10 @@
     },
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/koffi/build/koffi/{darwin,freebsd,linux,musl,openbsd}_*/**",
+      "!node_modules/koffi/build/koffi/win32_{arm64,ia32}/**",
+      "!node_modules/koffi/{src,doc,vendor}/**"
     ],
     "asar": true,
     "electronLanguages": [
@@ -51,6 +55,9 @@
     },
     "portable": {
       "artifactName": "ChampPick-${version}-portable.exe"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**/*.node"
+    ]
   }
 }

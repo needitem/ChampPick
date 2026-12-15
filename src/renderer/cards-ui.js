@@ -49,7 +49,10 @@ function goalCard(s) {
   const short = shortOf(s, p);
   const name = p.keyA + '·' + p.keyB;
   const html = ['<section class="card goal' + (short ? '' : ' done') + '">'];
-  html.push('<div class="c-label">' + esc(name) + (short ? ' 무한쿨까지' : ' 무한쿨') + '</div>');
+  html.push(
+    '<div class="c-label">' + esc(name) + (short ? ' 무한쿨까지' : ' 무한쿨') +
+      (p.target ? '<span class="c-pin">고정</span>' : '') + '</div>'
+  );
   html.push(
     short
       ? '<div class="c-big">' + esc(short) + '<small>가속 부족</small></div>'
@@ -59,7 +62,9 @@ function goalCard(s) {
   html.push('<div class="c-sub">' + esc(levelTodo(s, p)) + '</div>');
   const next = pairs[1];
   if (next) {
-    html.push('<div class="c-dim">다른 조합 ' + esc(next.keyA + '·' + next.keyB) + ' ' + (shortOf(s, next) ? '부족 ' + esc(shortOf(s, next)) : '가능') + '</div>');
+    // with a fixed goal that is not the easiest, pairs[1] is the easiest pair
+    const what = p.target && next.best.required < p.best.required ? '가장 쉬운 조합 ' : '다른 조합 ';
+    html.push('<div class="c-dim">' + what + esc(next.keyA + '·' + next.keyB) + ' ' + (shortOf(s, next) ? '부족 ' + esc(shortOf(s, next)) : '가능') + '</div>');
   }
   html.push('</section>');
   return html.join('');
@@ -102,7 +107,7 @@ function augCard(s) {
 function editorHtml(s) {
   if (!cardEditOpen) return '';
   const ov = s.overlay || {};
-  const html = ['<section class="card editor">', augRowsHtml(s)];
+  const html = ['<section class="card editor">', targetRowHtml(s), augRowsHtml(s)];
   const lines = mechLines(s.mech);
   if (lines.length) {
     html.push('<div class="ed-notes">');
@@ -119,6 +124,27 @@ function editorHtml(s) {
   for (const [id, label] of POSITIONS) html.push('<button class="aug" data-pos="' + id + '">' + label + '</button>');
   html.push('</div></section>');
   return html.join('');
+}
+
+// 목표 조합: 자동 (easiest pair) or one fixed pair, kept per champion.
+function targetRowHtml(s) {
+  const pairs = (s.pairs || []).slice().sort((a, b) => keyOrder(a) - keyOrder(b));
+  if (!pairs.length) return '';
+  const cur = s.targetPair || '';
+  const html = ['<div class="ed-row ed-target"><span class="aug-label" title="고른 조합은 이 챔피언에 계속 적용">목표</span>'];
+  html.push('<button class="aug' + (cur ? '' : ' on') + '" data-target="">자동</button>');
+  for (const p of pairs) {
+    const k = p.keyA + '+' + p.keyB;
+    html.push('<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '">' + esc(p.keyA + '·' + p.keyB) + '</button>');
+  }
+  html.push('</div>');
+  return html.join('');
+}
+
+const PAIR_ORDER = ['Q+W', 'Q+E', 'Q+R', 'W+E', 'W+R', 'E+R'];
+function keyOrder(p) {
+  const i = PAIR_ORDER.indexOf(p.keyA + '+' + p.keyB);
+  return i < 0 ? 99 : i;
 }
 
 function cardsHtml(s) {
@@ -162,6 +188,9 @@ function bindCards(s) {
       const v = Math.max(40, Math.min(100, (ov.opacity || 80) + parseInt(b.dataset.op, 10)));
       window.champpick.setSettings({ overlay: { ...ov, opacity: v } });
     };
+  });
+  q('[data-target]').forEach((b) => {
+    b.onclick = () => window.champpick.setTargetPair(b.dataset.target || null);
   });
   q('[data-pos]').forEach((b) => {
     b.onclick = () => window.champpick.setOverlayPos(b.dataset.pos);

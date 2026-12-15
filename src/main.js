@@ -14,7 +14,7 @@ const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
 const mechanics = require('./mechanics');
-const { computeAll, computePairs, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
 
 // One overlay at a time: a second copy would double every automatic swap.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -644,8 +644,10 @@ async function buildGameState() {
     delays: liveGame.delays,
     castTimes: liveGame.castTimes,
   };
+  const target = settings.get().targetPairs[championId] || null;
   const key = [
     haste,
+    target,
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
@@ -665,6 +667,7 @@ async function buildGameState() {
     items,
     catalog: data.catalog,
     ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
+    target,
   });
   return {
     status: 'in-game',
@@ -674,7 +677,8 @@ async function buildGameState() {
     abilityHaste: Math.round(haste * 10) / 10,
     reduction,
     rows,
-    pairs: computePairs(rows, haste, gameMods),
+    pairs: orderPairs(computePairs(rows, haste, gameMods), target),
+    targetPair: target,
     mods: gameMods,
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
@@ -809,6 +813,21 @@ ipcMain.handle('set-mods', async (_e, patch) => {
     if (game && game !== 'unchanged') send('state', game);
   }
   return gameMods;
+});
+
+// Goal pair for the current champion ("Q+W"), or null for the easiest pair.
+// Kept per champion in settings, so the next game with it starts the same.
+ipcMain.handle('set-target', async (_e, pair) => {
+  if (!liveGame) return null;
+  const t = pair == null ? null : normalizeTarget(pair);
+  if (pair != null && !t) return null;
+  const all = { ...settings.get().targetPairs };
+  if (t) all[liveGame.championId] = t;
+  else delete all[liveGame.championId];
+  settings.update({ targetPairs: all });
+  const game = await buildGameState();
+  if (game && game !== 'unchanged') send('state', game);
+  return t;
 });
 
 // In-game panel: move to a preset place on the screen it is on.

@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizeTarget } = require('./cooldown');
 
 const DEFAULTS = {
   autoSwap: true,
@@ -12,6 +13,7 @@ const DEFAULTS = {
   championSpells: {},
   // In-game card panel: size preset and card background strength (%).
   overlay: { size: 'm', opacity: 80 },
+  targetPairs: {}, // { [championId]: 'Q+W' } goal pair fixed by the user
 };
 
 const OVERLAY_SIZES = ['s', 'm', 'l'];
@@ -36,6 +38,15 @@ function sanitize(s) {
     size: OVERLAY_SIZES.includes(ov.size) ? ov.size : 'm',
     opacity: Number.isFinite(op) ? Math.max(40, Math.min(100, op)) : 80,
   };
+  // Goal pair per champion: { [championId]: 'Q+W' }
+  out.targetPairs = {};
+  if (s.targetPairs && typeof s.targetPairs === 'object') {
+    for (const [id, v] of Object.entries(s.targetPairs).slice(0, 300)) {
+      const cid = parseInt(id, 10);
+      const t = normalizeTarget(v);
+      if (cid > 0 && t) out.targetPairs[cid] = t;
+    }
+  }
   // Per-champion overrides: { [championId]: { spell1Id (D), spell2Id (F) } }
   out.championSpells = {};
   if (s.championSpells && typeof s.championSpells === 'object') {

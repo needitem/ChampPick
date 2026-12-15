@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('champpick', {
   setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
   setMods: (patch) => ipcRenderer.invoke('set-mods', patch),
   setOverlayPos: (pos) => ipcRenderer.send('overlay-pos', pos),
+  setTargetPair: (pair) => ipcRenderer.invoke('set-target', pair),
   toggleCollapse: (titleHeight) => ipcRenderer.send('toggle-collapse', titleHeight),
   onCollapsed: (cb) => ipcRenderer.on('collapsed', (_e, v) => cb(v)),
   fitHeight: (h) => ipcRenderer.send('fit-height', h),

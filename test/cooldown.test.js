@@ -135,3 +135,24 @@ test('cast times reach the pair calculation', () => {
   assert.equal(qw(plain).best.required, 234);
   assert.equal(qw(cast).best.required, 186);
 });
+
+test('a fixed target pair leads the list and drives the advice', () => {
+  assert.equal(c.normalizeTarget('W+Q'), 'Q+W');
+  assert.equal(c.normalizeTarget('Q+Q'), null);
+  assert.equal(c.normalizeTarget('X+Q'), null);
+  const ch = champ({ Q: 16, W: 8, E: 20, R: 60 });
+  const ab = lv(5, 5, 5, 3);
+  const auto = c.adviseBuild({ champion: ch, abilities: ab, haste: 100, items: {}, catalog: [], ownedNames: [] });
+  assert.equal(auto.base.keys, 'Q+E');
+  const fixed = c.adviseBuild({ champion: ch, abilities: ab, haste: 100, items: {}, catalog: [], ownedNames: [], target: 'W+Q' });
+  assert.equal(fixed.base.keys, 'Q+W');
+  assert.notEqual(fixed.base.shortfall, auto.base.shortfall);
+  const { rows } = c.computeAll(ch, ab, 100, null, {});
+  const pairs = c.orderPairs(c.computePairs(rows, 100, null), 'E+W');
+  assert.equal(pairs[0].keyA + pairs[0].keyB, 'WE');
+  assert.equal(pairs[0].target, true);
+  assert.equal(pairs.filter((p) => p.keyA === 'W' && p.keyB === 'E').length, 1);
+  // unknown target: unchanged order, nothing marked
+  const same = c.orderPairs(c.computePairs(rows, 100, null), 'bad');
+  assert.ok(!same.some((p) => p.target));
+});

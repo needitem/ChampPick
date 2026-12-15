@@ -752,3 +752,15 @@ body.in-game #content[data-size='l'] {
 .ed-notes .warn {
   color: #ffb4a8;
 }
+
+.c-pin {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid #f5d76e;
+  border-radius: 3px;
+  color: #f5d76e;
+  font-size: 0.85em;
+}
+.ed-target .aug {
+  min-width: 2.6em;
+}

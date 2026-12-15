@@ -31,3 +31,10 @@ test('overlay settings are clamped to known values', () => {
   assert.deepEqual(sanitize({ overlay: { size: 'l', opacity: 10 } }).overlay, { size: 'l', opacity: 40 });
   assert.deepEqual(sanitize({ overlay: { size: 'huge', opacity: '95' } }).overlay, { size: 'm', opacity: 95 });
 });
+
+test('target pairs are kept per champion and cleaned', () => {
+  const { sanitize } = settings;
+  const s = sanitize({ targetPairs: { 10: 'W+Q', 11: 'Q+Q', abc: 'Q+W', 12: 'E+R', 13: 5 } });
+  assert.deepEqual(s.targetPairs, { 10: 'Q+W', 12: 'E+R' });
+  assert.deepEqual(sanitize({}).targetPairs, {});
+});

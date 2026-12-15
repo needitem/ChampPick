@@ -275,9 +275,29 @@ function computePairs(rows, abilityHaste, modsIn) {
 
 // Least general haste still missing for the best archmage pair.
 // Returns { required, shortfall, keys } or null when no pair works.
-function bestShortfall(champion, abilities, haste, mods, items) {
+// Normalize a target pair to "Q+W" order; null when it is not two different
+// skills.
+function normalizeTarget(t) {
+  if (typeof t !== 'string') return null;
+  const m = /^([QWER])\+([QWER])$/.exec(t);
+  if (!m || m[1] === m[2]) return null;
+  return KEYS.indexOf(m[1]) < KEYS.indexOf(m[2]) ? m[1] + '+' + m[2] : m[2] + '+' + m[1];
+}
+
+// The pair the user fixed as the goal goes first (marked target: true); the
+// rest keep their easiest-first order. Unknown or impossible targets change
+// nothing, so the goal falls back to the easiest pair.
+function orderPairs(pairs, target) {
+  const t = normalizeTarget(target);
+  if (!t) return pairs;
+  const i = pairs.findIndex((p) => normalizeTarget(p.keyA + '+' + p.keyB) === t);
+  if (i < 0) return pairs;
+  return [{ ...pairs[i], target: true }, ...pairs.slice(0, i), ...pairs.slice(i + 1)];
+}
+
+function bestShortfall(champion, abilities, haste, mods, items, target) {
   const { rows } = computeAll(champion, abilities, haste, mods, items);
-  const pairs = computePairs(rows, haste, mods);
+  const pairs = orderPairs(computePairs(rows, haste, mods), target);
   if (!pairs.length) return null;
   const p = pairs[0];
   return {
@@ -299,11 +319,11 @@ function isSpecificAugment(a) {
   return !!a.haste && !!(a.key || a.target);
 }
 
-function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, limit = 3 }) {
+function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, target, limit = 3 }) {
   const mods = normalizeMods(modsIn);
   const h = haste || 0;
   const it = items || {};
-  const base = bestShortfall(champion, abilities, h, mods, it);
+  const base = bestShortfall(champion, abilities, h, mods, it, target);
   if (!base) return null;
   const out = { base, augments: [], items: [] };
   if (base.shortfall === 0) return out;
@@ -315,7 +335,7 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
   // every skill gets the same way (순수주의자, general ability haste) is left out.
   for (const a of AUGMENTS) {
     if (mods[a.id] || !isSpecificAugment(a)) continue;
-    const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it);
+    const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it, target);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
     if (gain > 0) out.augments.push({ kind: 'augment', id: a.id, name: a.label.replace(/\s*\(.*\)$/, ''), shortfall: r.shortfall, gain, keys: r.keys });
@@ -330,7 +350,7 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
     const top = PURSUIT_STEPS[PURSUIT_STEPS.length - 1];
     let best = null;
     for (const k of KEYS) {
-      const r = bestShortfall(champion, abilities, h, { ...mods, pursuit: { ...pur, [k]: top } }, it);
+      const r = bestShortfall(champion, abilities, h, { ...mods, pursuit: { ...pur, [k]: top } }, it, target);
       if (r && (!best || r.shortfall < best.r.shortfall)) best = { k, r };
     }
     if (best) {
@@ -351,7 +371,7 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
       immobile: (it.immobile || 0) + (c.immobile || 0),
     };
     // judged on its skill-specific haste alone: the general part is left out
-    const r = bestShortfall(champion, abilities, h, mods, withItem);
+    const r = bestShortfall(champion, abilities, h, mods, withItem, target);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
     if (gain > 0) out.items.push({ kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys });
@@ -367,6 +387,8 @@ module.exports = {
   adviseBuild,
   isSpecificAugment,
   bestShortfall,
+  normalizeTarget,
+  orderPairs,
   PURSUIT_STEPS,
   DEFAULT_MODS,
   normalizeMods,

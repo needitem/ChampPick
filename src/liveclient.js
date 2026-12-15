@@ -8,6 +8,11 @@ const https = require('https');
 
 const PORT = 2999;
 
+// The Live Client Data API is served by the game process itself. One kept-
+// alive TLS connection instead of a new handshake on every poll keeps the
+// load on the game as small as possible.
+const agent = new https.Agent({ keepAlive: true, maxSockets: 1, rejectUnauthorized: false });
+
 function get(apiPath) {
   return new Promise((resolve, reject) => {
     const req = https.request(
@@ -18,6 +23,7 @@ function get(apiPath) {
         method: 'GET',
         headers: { Accept: 'application/json' },
         rejectUnauthorized: false,
+        agent,
         timeout: 1500,
       },
       (res) => {

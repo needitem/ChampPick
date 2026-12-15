@@ -76,6 +76,10 @@ async function getCredentials() {
   };
 }
 
+// Reused TLS connections: without keep-alive every 1-2 s poll paid a fresh
+// TLS handshake against the client.
+const agent = new https.Agent({ keepAlive: true, maxSockets: 4, rejectUnauthorized: false });
+
 // Promise-based HTTPS request to the LCU. Self-signed cert is expected.
 // opts.timeout (ms): some endpoints (other players' match history) fetch from
 // Riot servers on first call and can take 10s+.
@@ -98,6 +102,7 @@ function request(creds, method, apiPath, body, opts = {}) {
         method,
         headers,
         rejectUnauthorized: false,
+        agent,
         timeout: opts.timeout || 4000,
       },
       (res) => {

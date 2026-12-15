@@ -723,3 +723,12 @@ body.in-game #content {
 body.in-game .adv-head {
   color: #b8bfcb;
 }
+
+/* In game nothing animates: every animation frame of this transparent window
+   is rasterized on the CPU (hardware acceleration is off) and recomposited
+   over the game. */
+body.in-game *,
+body.collapsed * {
+  transition: none !important;
+  animation: none !important;
+}

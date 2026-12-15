@@ -53,6 +53,15 @@ let spellList = null; // summoner spells usable in ARAM / 아수라장
 
 const POLL_MS_FAST = 1000; // champ select: swaps must feel instant
 const POLL_MS_SLOW = 2000; // lobby / in game
+// In game every request is answered by the game process (live API) or the
+// client running next to it (LCU), so they are kept to what the panel needs:
+const PHASE_CHECK_MS_GAME = 10 * 1000; // LCU phase only to notice the game end
+const ITEMS_MS_GAME = 6 * 1000; // items change far less often than haste
+const POLL_MS_FOLDED = 5000; // folded panel: no live API calls at all
+let lastPhase = null;
+let lastPhaseAt = 0;
+let lastItemIds = [];
+let lastItemsAt = 0;
 
 // Phases in which the in-game cooldown panel may be shown.
 const LIVE_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
@@ -157,6 +166,7 @@ function createWindow() {
   // a (re)loaded page has no state yet: allow the next identical payload through
   win.webContents.on('did-finish-load', () => {
     lastStateJson = '';
+    lowerProcessPriority(); // the renderer process exists now
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
@@ -231,14 +241,28 @@ async function loadChampionNames() {
 
 // Self-scheduling loop: the next poll starts only after this one finishes,
 // at a rate that depends on the current phase.
+let pollRunning = false;
 async function pollLoop() {
+  if (pollRunning) return;
+  pollRunning = true;
+  pollTimer = null;
   let next = POLL_MS_SLOW;
   try {
     next = await poll();
   } catch (e) {
     /* keep looping */
   }
-  pollTimer = setTimeout(pollLoop, next || POLL_MS_SLOW);
+  pollRunning = false;
+  if (!pollTimer) pollTimer = setTimeout(pollLoop, next || POLL_MS_SLOW);
+}
+
+// Run the next poll now (e.g. the in-game panel was unfolded) instead of
+// waiting for the timer; a poll already in flight simply reschedules.
+function pollSoon() {
+  if (pollRunning) return;
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = null;
+  pollLoop();
 }
 
 async function getPhase() {
@@ -258,7 +282,14 @@ async function getPhase() {
 
 // Returns the delay (ms) until the next poll.
 async function poll() {
-  const phase = await getPhase();
+  // While a game runs and the live API answers, the client phase is only
+  // re-checked every PHASE_CHECK_MS_GAME (it changes once, at the game end).
+  const inLiveGame = liveGame && LIVE_PHASES.has(lastPhase) && Date.now() - lastPhaseAt < PHASE_CHECK_MS_GAME;
+  const phase = inLiveGame ? lastPhase : await getPhase();
+  if (!inLiveGame) {
+    lastPhase = phase;
+    lastPhaseAt = Date.now();
+  }
   if (phase !== 'ChampSelect') resetChampSelect();
   if (phase == null) {
     lcuws.close();
@@ -272,8 +303,15 @@ async function poll() {
   lcuws.connect(creds, onWsSession); // no-op while connected
 
   if (LIVE_PHASES.has(phase)) {
+    // Folded to the dot: nothing to show, so do not query the game at all.
+    if (liveGame && windowMode === 'game' && collapsed.game) {
+      liveGame.key = ''; // repaint with fresh values when unfolded
+      lastPhaseAt = 0; // keep checking the phase so the game end is noticed
+      return POLL_MS_FOLDED;
+    }
     const game = await buildGameState();
     if (game === null) {
+      lastPhaseAt = 0;
       setWindowVisible(false); // loading screen: live API not up yet
     } else {
       setWindowMode('game');
@@ -283,6 +321,8 @@ async function poll() {
     return POLL_MS_SLOW;
   }
   liveGame = null;
+  lastItemIds = [];
+  lastItemsAt = 0;
   gameMods = normalizeMods(DEFAULT_MODS); // augments are per game
   setWindowMode('pick');
 
@@ -562,11 +602,15 @@ async function buildGameState() {
 
   const haste = activePlayer.championStats.abilityHaste || 0;
   const ab = activePlayer.abilities || {};
-  let itemIds = [];
-  try {
-    itemIds = await getMyItemIds(activePlayer);
-  } catch (e) {
-    /* keep going without item haste */
+  let itemIds = lastItemIds;
+  if (Date.now() - lastItemsAt >= ITEMS_MS_GAME) {
+    try {
+      itemIds = await getMyItemIds(activePlayer);
+      lastItemIds = itemIds;
+      lastItemsAt = Date.now();
+    } catch (e) {
+      /* keep going with the last known items */
+    }
   }
   const data = await getItemData();
   const items = {
@@ -740,6 +784,7 @@ ipcMain.on('toggle-collapse', (_e, height) => {
   if (Number.isFinite(height) && height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
   applyCollapse();
+  if (windowMode === 'game' && !collapsed.game) pollSoon();
 });
 
 // Folded: the renderer reports where the small dot is; the window is clipped
@@ -761,6 +806,26 @@ ipcMain.on('close-app', () => app.quit());
 app.on('second-instance', () => {
   if (win && !win.isDestroyed()) win.showInactive();
 });
+
+// The overlay should never compete with the game for CPU: every process of
+// the app (main, renderer, network service...) runs at below-normal priority.
+function lowerProcessPriority() {
+  const os = require('os');
+  const low = os.constants.priority.PRIORITY_BELOW_NORMAL;
+  let metrics = [];
+  try {
+    metrics = app.getAppMetrics();
+  } catch (e) {
+    metrics = [{ pid: process.pid }];
+  }
+  for (const m of metrics) {
+    try {
+      os.setPriority(m.pid, low);
+    } catch (e) {
+      /* process gone or not allowed: ignore */
+    }
+  }
+}
 
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return; // quitting: the first copy keeps running

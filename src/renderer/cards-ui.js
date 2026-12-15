@@ -70,6 +70,11 @@ function goalCard(s) {
   return html.join('');
 }
 
+// With 순수주의자 an attack-speed item counts as haste: say so beside its name.
+function asTag(x) {
+  return x.asHaste ? ' <span class="as-tag">공속→가속 +' + esc(Math.round(x.asHaste)) + '</span>' : '';
+}
+
 function nextCard(s) {
   const a = s.advice;
   if (!a || !a.base || a.base.shortfall === 0) return ''; // nothing to buy: card hidden
@@ -78,7 +83,7 @@ function nextCard(s) {
   if (!items.length) html.push('<div class="c-dim">도움 되는 아이템 없음</div>');
   for (const x of items) {
     html.push(
-      '<div class="c-row"><span class="c-name">' + esc(x.name) + '</span>' +
+      '<div class="c-row"><span class="c-name">' + esc(x.name) + asTag(x) + '</span>' +
         '<span class="c-after' + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '가능') + '</span></div>'
     );
   }
@@ -172,7 +177,7 @@ function miniHtml(s) {
     if (!items.length) html.push('<div class="m-item m-none">추천 아이템 없음</div>');
     for (const x of items) {
       html.push(
-        '<div class="m-item"><span class="m-name">' + esc(x.name) + '</span>' +
+        '<div class="m-item"><span class="m-name">' + esc(x.name) + asTag(x) + '</span>' +
           '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 가능') + '</span></div>'
       );
     }

@@ -1009,3 +1009,11 @@ body.in-game #content {
 .editor .aug {
   flex: 0 0 auto;
 }
+
+/* 순수주의자: an attack-speed item shown as haste */
+.as-tag {
+  margin-left: 0.4em;
+  font-size: 0.85em;
+  color: #9aa4b5;
+  white-space: nowrap;
+}

@@ -293,6 +293,12 @@ function bestShortfall(champion, abilities, haste, mods, items) {
 //   ownedNames: names of items already held (unique passives do not stack)
 // Each suggestion: { kind, id, name, shortfall (after), gain, price? }.
 // Sorted by remaining shortfall, then bigger gain, then cheaper item.
+// An augment counts as specific when its haste goes to one skill or one kind
+// of skill (key or target), not to every skill alike (cdr, general haste).
+function isSpecificAugment(a) {
+  return !!a.haste && !!(a.key || a.target);
+}
+
 function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, limit = 3 }) {
   const mods = normalizeMods(modsIn);
   const h = haste || 0;
@@ -304,8 +310,11 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
 
   const rank = (a, b) => a.shortfall - b.shortfall || b.gain - a.gain || (a.price || 0) - (b.price || 0);
 
+  // Only skill-specific or situational haste is recommended (one skill, the
+  // ultimate, dash / spinning / immobilizing skills, basic skills). Haste that
+  // every skill gets the same way (순수주의자, general ability haste) is left out.
   for (const a of AUGMENTS) {
-    if (mods[a.id]) continue;
+    if (mods[a.id] || !isSpecificAugment(a)) continue;
     const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
@@ -315,13 +324,15 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
   const owned = new Set(ownedNames || []);
   for (const c of catalog || []) {
     if (owned.has(c.name)) continue;
+    if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0)) continue; // general haste only
     const withItem = {
       ...it,
       ult: (it.ult || 0) + (c.ult || 0),
       basic: (it.basic || 0) + (c.basic || 0),
       immobile: (it.immobile || 0) + (c.immobile || 0),
     };
-    const r = bestShortfall(champion, abilities, h + (c.haste || 0), mods, withItem);
+    // judged on its skill-specific haste alone: the general part is left out
+    const r = bestShortfall(champion, abilities, h, mods, withItem);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
     if (gain > 0) out.items.push({ kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys });
@@ -335,6 +346,7 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
 module.exports = {
   AUGMENTS,
   adviseBuild,
+  isSpecificAugment,
   bestShortfall,
   PURSUIT_STEPS,
   DEFAULT_MODS,

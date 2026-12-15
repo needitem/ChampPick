@@ -54,13 +54,41 @@ test('adviseBuild suggests the augment and item that close the gap', () => {
   const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, mods: null, items: {}, catalog, ownedNames: [] });
   assert.equal(a.base.required, 234);
   assert.equal(a.base.shortfall, 134);
-  // 빵 augments add +100 to one skill: Q+W then needs 134 general haste
-  assert.ok(a.augments.length >= 1);
-  assert.ok(a.augments[0].shortfall < a.base.shortfall);
+  // equal cooldowns: +100 on one skill alone does not shorten the pair, and
+  // 순수주의자 (every skill alike) is no longer offered, so no augment helps
+  assert.equal(a.augments.length, 0);
   // 기본 스킬 가속 +25 helps both skills of a basic pair: -25; general +20: -20
   assert.equal(a.items[0].name, '기본 가속템');
   assert.equal(a.items[0].shortfall, 109);
   assert.ok(!a.items.some((x) => x.name === '궁 가속템' && x.gain > 0 && x.shortfall >= a.base.shortfall));
+  // haste that every skill gets alike is never recommended
+  assert.ok(!a.items.some((x) => x.name === '일반 가속템'));
+  assert.ok(!a.augments.some((x) => x.id === 'purist'));
+});
+
+test('isSpecificAugment keeps per-skill and situational haste only', () => {
+  const byId = Object.fromEntries(c.AUGMENTS.map((a) => [a.id, a]));
+  assert.equal(c.isSpecificAugment(byId.purist), false);
+  assert.equal(c.isSpecificAugment(byId.spinToWin), true);
+  for (const a of c.AUGMENTS) {
+    if (a.id === 'purist') continue;
+    assert.equal(c.isSpecificAugment(a), true, a.id);
+  }
+});
+
+test('adviseBuild offers the per-skill augment for the slow skill of the pair', () => {
+  const a = c.adviseBuild({ champion: champ({ Q: 16, W: 8, E: 20, R: 60 }), abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog: [], ownedNames: [] });
+  assert.equal(a.base.keys, 'Q+E');
+  assert.equal(a.augments[0].id, 'breadAndCheese');
+  assert.ok(a.augments[0].shortfall < a.base.shortfall);
+  assert.ok(!a.augments.some((x) => x.id === 'purist'));
+});
+
+test('adviseBuild judges an item by its skill-specific haste alone', () => {
+  const ch = champ();
+  const catalog = [{ id: 4, name: '혼합템', price: 3000, haste: 20, ult: 0, basic: 25, immobile: 0 }];
+  const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, ownedNames: [] });
+  assert.equal(a.items[0].shortfall, 109);
 });
 
 test('adviseBuild skips owned items and is empty when the loop already works', () => {

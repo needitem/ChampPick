@@ -183,3 +183,13 @@ test('computePairs reads cuts from the rows (W cast takes 10 s off Q)', () => {
   // W: window 3 + 10 = 13 -> 100/(13/20) - 100 = 53.8 -> 54
   assert.equal(both[0].best.required, 54);
 });
+
+const { requiredHaste } = c;
+test('a cast that sets the partner cooldown low enough needs no haste for that direction', () => {
+  // Kindred style: W sets Q's remaining cooldown to 4s. Q 4s fits any window.
+  const none = requiredHaste(6, 18, { refund: 0.3 });
+  const set = requiredHaste(6, 18, { refund: 0.3, gainA: { setTo: 1 } });
+  assert.ok(set <= none);
+  const big = requiredHaste(6, 18, { refund: 0.3, gainA: { setTo: 100 } });
+  assert.equal(big, none);
+});

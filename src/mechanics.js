@@ -15,6 +15,8 @@
 // Text matching is best effort (확인 필요 per patch and language). Pure
 // functions, no Electron or network, so they can be tested alone.
 
+const KNOWN = require('./data/cooldown-effects.json');
+
 const KEYS = ['Q', 'W', 'E', 'R'];
 const BASIC = ['Q', 'W', 'E'];
 
@@ -82,6 +84,28 @@ function spellName(spells, key) {
 
 function escapeRe(t) {
   return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Surveyed resets for this champion, by LCU alias, or null if not surveyed.
+function knownEffects(champion) {
+  const alias = String((champion && champion.alias) || '').toLowerCase();
+  const c = alias && KNOWN.champions[alias];
+  if (!c) return null;
+  const resets = c.effects.map((e) => {
+    const counted =
+      e.trigger === 'cast' && KEYS.includes(e.from) && KEYS.includes(e.target) && (e.type === 'reset' || e.value > 0);
+    return {
+      from: e.from,
+      target: e.target,
+      type: e.type,
+      value: e.value,
+      trigger: e.trigger,
+      conditional: e.trigger !== 'cast',
+      use: counted ? 'yes' : e.trigger === 'hit' ? 'hit' : 'no',
+      text: e.note + (c.patch ? ' (LoL 위키 ' + c.patch + ')' : ''),
+    };
+  });
+  return { resets, note: c.unverified ? '확인 필요: ' + c.unverified : '' };
 }
 
 function trimText(t, max = 60) {
@@ -160,8 +184,13 @@ function extractMechanics(champion) {
     }
   }
 
+  // Champions surveyed one by one (src/data/cooldown-effects.json) use that
+  // data; the skill text above is the fallback for champions not in it.
+  const known = knownEffects(champion);
   return {
-    resets,
+    resets: known ? known.resets : resets,
+    resetSource: known ? 'data' : 'text',
+    resetNote: known ? known.note : '',
     delayedKeys: KEYS.filter((k) => delayed.has(k)),
     spinKeys: KEYS.filter((k) => spin.has(k)),
     channelKeys: KEYS.filter((k) => channel.has(k)),
@@ -236,6 +265,7 @@ function refundsFromResets(resets) {
     const slot = ((out[r.from] = out[r.from] || {})[r.target] =
       out[r.from][r.target] || { seconds: 0, percent: 0, reset: false, hit: false });
     if (r.type === 'reset') slot.reset = true;
+    else if (r.type === 'setTo') slot.setTo = Math.min(slot.setTo != null ? slot.setTo : Infinity, r.value);
     else if (r.type === 'seconds') slot.seconds += r.value;
     else if (r.type === 'percent') slot.percent = Math.min(100, Math.max(slot.percent, r.value));
     if (r.use === 'hit') slot.hit = true;
@@ -243,4 +273,4 @@ function refundsFromResets(resets) {
   return out;
 }
 
-module.exports = { extractMechanics, refundsFromResets, delaysFromBin, castTimesFromBin, plain };
+module.exports = { extractMechanics, knownEffects, refundsFromResets, delaysFromBin, castTimesFromBin, plain };

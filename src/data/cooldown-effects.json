@@ -1,0 +1,1898 @@
+{
+ "source": "LoL wiki champion pages (wiki.leagueoflegends.com), read 2026-12-15",
+ "note": "trigger cast = every cast, counted in the endless-cooldown math; hit / kill / other are shown only",
+ "champions": {
+  "aatrox": {
+   "name": "Aatrox",
+   "patch": "V26.19",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": 2,
+     "trigger": "hit",
+     "note": "기본 공격·스킬이 적 챔피언·대형 몬스터 적중 시"
+    }
+   ]
+  },
+  "ahri": {
+   "effects": []
+  },
+  "akali": {
+   "effects": []
+  },
+  "akshan": {
+   "name": "Akshan",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시"
+    }
+   ]
+  },
+  "alistar": {
+   "effects": []
+  },
+  "ambessa": {
+   "effects": []
+  },
+  "amumu": {
+   "name": "Amumu",
+   "patch": "V25.18",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "other",
+     "note": "적 기본 공격에 맞을 때"
+    }
+   ]
+  },
+  "anivia": {
+   "effects": []
+  },
+  "annie": {
+   "name": "Annie",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "kill",
+     "note": "Q로 처치 시"
+    }
+   ]
+  },
+  "aphelios": {
+   "effects": []
+  },
+  "ashe": {
+   "effects": []
+  },
+  "aurelionsol": {
+   "name": "Aurelion Sol",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "W 돌진 시 (돌진형 W 기준, 현재 버전 확인 필요)"
+    },
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 90,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시"
+    }
+   ]
+  },
+  "aurora": {
+   "name": "Aurora",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시"
+    }
+   ]
+  },
+  "azir": {
+   "effects": []
+  },
+  "bard": {
+   "effects": []
+  },
+  "belveth": {
+   "name": "Bel'Veth",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "hit",
+     "note": "W가 적 챔피언 적중 시 해당 방향 Q"
+    }
+   ]
+  },
+  "blitzcrank": {
+   "effects": []
+  },
+  "brand": {
+   "effects": []
+  },
+  "braum": {
+   "effects": []
+  },
+  "briar": {
+   "effects": []
+  },
+  "caitlyn": {
+   "effects": []
+  },
+  "camille": {
+   "effects": []
+  },
+  "cassiopeia": {
+   "effects": []
+  },
+  "chogath": {
+   "effects": []
+  },
+  "corki": {
+   "name": "Corki",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "R",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "기본 공격이 챔피언 적중 시 충전 시간 감소"
+    }
+   ]
+  },
+  "darius": {
+   "name": "Darius",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 50,
+     "trigger": "kill",
+     "note": "W로 처치 시"
+    },
+    {
+     "from": "R",
+     "target": "R",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "R 직후 대상 사망 시"
+    }
+   ]
+  },
+  "diana": {
+   "name": "Diana",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "setTo",
+     "value": 0.25,
+     "trigger": "other",
+     "note": "달빛 표식 대상에게 E 시"
+    },
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "표식 대상이 돌진 중 사망 시"
+    }
+   ]
+  },
+  "draven": {
+   "name": "Draven",
+   "patch": "V26.19",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "회전 도끼를 받을 때"
+    }
+   ]
+  },
+  "drmundo": {
+   "name": "Dr. Mundo",
+   "patch": "V26.08",
+   "effects": [
+    {
+     "from": "P",
+     "target": "P",
+     "type": "seconds",
+     "value": 15,
+     "trigger": "other",
+     "note": "떨어진 통 회수 시"
+    }
+   ]
+  },
+  "ekko": {
+   "effects": []
+  },
+  "elise": {
+   "effects": []
+  },
+  "evelynn": {
+   "name": "Evelynn",
+   "patch": "V25.14",
+   "effects": [
+    {
+     "from": "R",
+     "target": "P",
+     "type": "setTo",
+     "value": 1.25,
+     "trigger": "cast",
+     "note": "R 시전 시 패시브 쿨"
+    },
+    {
+     "from": "P",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "악마의 그림자에 들어갈 때"
+    }
+   ]
+  },
+  "ezreal": {
+   "name": "Ezreal",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "seconds",
+     "value": 1.5,
+     "trigger": "hit",
+     "note": "Q 적중 시 모든 스킬"
+    },
+    {
+     "from": "Q",
+     "target": "W",
+     "type": "seconds",
+     "value": 1.5,
+     "trigger": "hit",
+     "note": "Q 적중 시 모든 스킬"
+    },
+    {
+     "from": "Q",
+     "target": "E",
+     "type": "seconds",
+     "value": 1.5,
+     "trigger": "hit",
+     "note": "Q 적중 시 모든 스킬"
+    },
+    {
+     "from": "Q",
+     "target": "R",
+     "type": "seconds",
+     "value": 1.5,
+     "trigger": "hit",
+     "note": "Q 적중 시 모든 스킬"
+    }
+   ]
+  },
+  "fiddlesticks": {
+   "name": "Fiddlesticks",
+   "patch": "V26.03",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 60,
+     "trigger": "other",
+     "note": "W 정신 집중을 끊기지 않고 끝낼 때"
+    }
+   ]
+  },
+  "fiora": {
+   "name": "Fiora",
+   "patch": "V26.19",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "hit",
+     "note": "Q로 대상을 찌를 때"
+    }
+   ]
+  },
+  "fizz": {
+   "name": "Fizz",
+   "patch": "V26.04",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "setTo",
+     "value": 1,
+     "trigger": "kill",
+     "note": "강화 W로 처치 시"
+    }
+   ]
+  },
+  "galio": {
+   "name": "Galio",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": 3,
+     "trigger": "hit",
+     "note": "스킬이 적 챔피언 적중 시"
+    }
+   ]
+  },
+  "gangplank": {
+   "name": "Gangplank",
+   "patch": "V26.01",
+   "effects": [
+    {
+     "from": "E",
+     "target": "P",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "화약통 폭발 시"
+    }
+   ]
+  },
+  "garen": {
+   "effects": []
+  },
+  "gnar": {
+   "name": "Gnar",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 40,
+     "trigger": "other",
+     "note": "돌아오는 부메랑을 받을 때 (메가 나르 바위 70%)"
+    }
+   ]
+  },
+  "gragas": {
+   "name": "Gragas",
+   "patch": "V26.09",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "percent",
+     "value": 40,
+     "trigger": "hit",
+     "note": "E가 적 적중 시"
+    }
+   ]
+  },
+  "graves": {
+   "name": "Graves",
+   "patch": "V26.17",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "hit",
+     "note": "기본 공격 탄환이 적에게 맞을 때마다"
+    }
+   ]
+  },
+  "gwen": {
+   "name": "Gwen",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "E",
+     "type": "percent",
+     "value": null,
+     "trigger": "other",
+     "note": "E 후 첫 기본 공격"
+    }
+   ]
+  },
+  "hecarim": {
+   "name": "Hecarim",
+   "patch": "V26.03",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "other",
+     "note": "Q 중첩당"
+    }
+   ]
+  },
+  "heimerdinger": {
+   "effects": []
+  },
+  "hwei": {
+   "effects": []
+  },
+  "illaoi": {
+   "effects": [],
+   "unverified": "R 섹션을 읽지 못함"
+  },
+  "irelia": {
+   "name": "Irelia",
+   "patch": "V26.17",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "Q로 처치 시"
+    },
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "setTo",
+     "value": 0.2,
+     "trigger": "other",
+     "note": "불안정 표식 대상에게 Q 시"
+    }
+   ]
+  },
+  "ivern": {
+   "name": "Ivern",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "hit",
+     "note": "Q가 일반 몬스터 적중 시"
+    }
+   ]
+  },
+  "janna": {
+   "name": "Janna",
+   "patch": "V25.16",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "percent",
+     "value": 20,
+     "trigger": "hit",
+     "note": "스킬로 적 챔피언을 둔화·에어본시킬 때"
+    }
+   ]
+  },
+  "jarvaniv": {
+   "effects": []
+  },
+  "jax": {
+   "effects": []
+  },
+  "jayce": {
+   "effects": []
+  },
+  "jhin": {
+   "effects": []
+  },
+  "jinx": {
+   "effects": []
+  },
+  "kaisa": {
+   "name": "Kai'Sa",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "기본 공격마다"
+    },
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 75,
+     "trigger": "hit",
+     "note": "진화한 W가 챔피언 적중 시"
+    }
+   ]
+  },
+  "kalista": {
+   "name": "Kalista",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "E로 처치 시"
+    }
+   ]
+  },
+  "karma": {
+   "name": "Karma",
+   "patch": "V26.10",
+   "effects": [
+    {
+     "from": "P",
+     "target": "R",
+     "type": "seconds",
+     "value": 4,
+     "trigger": "hit",
+     "note": "피해 스킬이 적 챔피언 적중 시"
+    }
+   ]
+  },
+  "karthus": {
+   "effects": []
+  },
+  "kassadin": {
+   "name": "Kassadin",
+   "patch": "V26.18",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "cast",
+     "note": "스킬을 쓸 때마다"
+    },
+    {
+     "from": "W",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "cast",
+     "note": "스킬을 쓸 때마다"
+    },
+    {
+     "from": "R",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "cast",
+     "note": "스킬을 쓸 때마다"
+    }
+   ]
+  },
+  "katarina": {
+   "name": "Katarina",
+   "patch": "V26.08",
+   "effects": [
+    {
+     "from": "P",
+     "target": "Q",
+     "type": "seconds",
+     "value": 15,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 모든 스킬"
+    },
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": 15,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 모든 스킬"
+    },
+    {
+     "from": "P",
+     "target": "E",
+     "type": "seconds",
+     "value": 15,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 모든 스킬"
+    },
+    {
+     "from": "P",
+     "target": "R",
+     "type": "seconds",
+     "value": 15,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 모든 스킬"
+    },
+    {
+     "from": "P",
+     "target": "W",
+     "type": "percent",
+     "value": null,
+     "trigger": "other",
+     "note": "단검을 주울 때 (78~96%)"
+    }
+   ]
+  },
+  "kayle": {
+   "effects": []
+  },
+  "kayn": {
+   "name": "Kayn",
+   "patch": "V26.03",
+   "effects": [
+    {
+     "from": "R",
+     "target": "P",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "그림자 암살자 R에서 나올 때"
+    }
+   ]
+  },
+  "kennen": {
+   "effects": []
+  },
+  "khazix": {
+   "name": "Kha'Zix",
+   "patch": "V26.19",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "진화한 E, 챔피언 처치 관여 시"
+    },
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 45,
+     "trigger": "other",
+     "note": "진화한 Q, 고립된 대상"
+    }
+   ]
+  },
+  "kindred": {
+   "name": "Kindred",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "setTo",
+     "value": 4,
+     "trigger": "cast",
+     "note": "W 시전 시 Q 남은 쿨이 4~2초로 (보수적으로 4초)"
+    }
+   ]
+  },
+  "kled": {
+   "name": "Kled",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "P",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "스칼에서 내릴 때"
+    },
+    {
+     "from": "AA",
+     "target": "W",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "W 쿨 중 기본 공격 적중마다 (챔피언 1.5초)"
+    }
+   ]
+  },
+  "kogmaw": {
+   "effects": []
+  },
+  "ksante": {
+   "name": "K'Sante",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "R",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "R(올 아웃) 들어갈 때"
+    },
+    {
+     "from": "R",
+     "target": "E",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "올 아웃 상태 동안 E 쿨 50% 감소 (상태 효과, 미반영)"
+    },
+    {
+     "from": "R",
+     "target": "Q",
+     "type": "percent",
+     "value": 33,
+     "trigger": "other",
+     "note": "올 아웃 상태 동안 Q 쿨 33% 감소 (상태 효과, 미반영)"
+    }
+   ]
+  },
+  "leblanc": {
+   "name": "LeBlanc",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 30,
+     "trigger": "kill",
+     "note": "Q로 처치 시"
+    }
+   ]
+  },
+  "leesin": {
+   "name": "Lee Sin",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "아군 챔피언에게 W 시"
+    }
+   ]
+  },
+  "leona": {
+   "effects": []
+  },
+  "lillia": {
+   "effects": []
+  },
+  "lissandra": {
+   "effects": []
+  },
+  "locke": {
+   "name": "Locke",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시"
+    },
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": null,
+     "trigger": "other",
+     "note": "남은 재사용을 쓰지 않을 때"
+    },
+    {
+     "from": "R",
+     "target": "R",
+     "type": "percent",
+     "value": 20,
+     "trigger": "other",
+     "note": "토템 회수 시 봉인한 챔피언당"
+    }
+   ]
+  },
+  "lucian": {
+   "name": "Lucian",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "P",
+     "target": "E",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "패시브 사격 적중마다 (챔피언 2초)"
+    }
+   ]
+  },
+  "lulu": {
+   "effects": []
+  },
+  "lux": {
+   "effects": []
+  },
+  "malphite": {
+   "effects": []
+  },
+  "malzahar": {
+   "effects": []
+  },
+  "maokai": {
+   "name": "Maokai",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": 4,
+     "trigger": "cast",
+     "note": "스킬을 쓸 때마다 패시브"
+    }
+   ]
+  },
+  "masteryi": {
+   "name": "Master Yi",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "Q",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "기본 공격 적중마다"
+    },
+    {
+     "from": "R",
+     "target": "Q",
+     "type": "percent",
+     "value": 70,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 기본 스킬"
+    },
+    {
+     "from": "R",
+     "target": "W",
+     "type": "percent",
+     "value": 70,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 기본 스킬"
+    },
+    {
+     "from": "R",
+     "target": "E",
+     "type": "percent",
+     "value": 70,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시 기본 스킬"
+    }
+   ]
+  },
+  "mel": {
+   "name": "Mel",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "seconds",
+     "value": null,
+     "trigger": "hit",
+     "note": "Q가 적 챔피언 적중 시 (0.5~1초)"
+    }
+   ]
+  },
+  "milio": {
+   "effects": []
+  },
+  "missfortune": {
+   "name": "Miss Fortune",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": 2,
+     "trigger": "other",
+     "note": "새 대상에게 패시브 적용 시"
+    }
+   ]
+  },
+  "monkeyking": {
+   "name": "Wukong",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "hit",
+     "note": "오공이나 분신이 적에게 피해를 줄 때마다"
+    }
+   ]
+  },
+  "mordekaiser": {
+   "effects": []
+  },
+  "morgana": {
+   "name": "Morgana",
+   "patch": "V25.21",
+   "effects": [
+    {
+     "from": "P",
+     "target": "W",
+     "type": "percent",
+     "value": 5,
+     "trigger": "other",
+     "note": "패시브 발동마다"
+    }
+   ]
+  },
+  "naafiri": {
+   "name": "Naafiri",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": 4,
+     "trigger": "hit",
+     "note": "스킬이 챔피언·대형 몬스터 적중 시"
+    }
+   ]
+  },
+  "nami": {
+   "effects": []
+  },
+  "nasus": {
+   "name": "Nasus",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "R",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "R 지속 중 Q 쿨 절반 (상태 효과, 미반영)"
+    }
+   ]
+  },
+  "nautilus": {
+   "name": "Nautilus",
+   "patch": "V26.18",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "Q가 지형에 맞을 때"
+    }
+   ]
+  },
+  "neeko": {
+   "effects": [],
+   "unverified": "E·R 섹션을 읽지 못함"
+  },
+  "nidalee": {
+   "name": "Nidalee",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "setTo",
+     "value": null,
+     "trigger": "kill",
+     "note": "쿠거 폼 처치 또는 사냥 표식 대상 덮치기"
+    },
+    {
+     "from": "P",
+     "target": "R",
+     "type": "reset",
+     "value": null,
+     "trigger": "hit",
+     "note": "인간 폼에서 사냥 표식 적용 시"
+    }
+   ]
+  },
+  "nilah": {
+   "effects": []
+  },
+  "nocturne": {
+   "name": "Nocturne",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "P",
+     "target": "P",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "hit",
+     "note": "기본 공격 적중마다 (챔피언·몬스터 3초)"
+    }
+   ]
+  },
+  "nunu": {
+   "effects": []
+  },
+  "olaf": {
+   "name": "Olaf",
+   "patch": "V26.13",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "setTo",
+     "value": null,
+     "trigger": "other",
+     "note": "던진 도끼를 주울 때"
+    },
+    {
+     "from": "AA",
+     "target": "E",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "기본 공격마다"
+    }
+   ]
+  },
+  "orianna": {
+   "effects": []
+  },
+  "ornn": {
+   "effects": []
+  },
+  "pantheon": {
+   "name": "Pantheon",
+   "patch": "V25.20",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 60,
+     "trigger": "other",
+     "note": "Q를 짧게 눌러 찌를 때"
+    }
+   ]
+  },
+  "poppy": {
+   "effects": []
+  },
+  "pyke": {
+   "effects": [],
+   "unverified": "R 섹션을 읽지 못함"
+  },
+  "qiyana": {
+   "name": "Qiyana",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "W로 원소를 얻을 때 (W를 쓸 때마다 얻음)"
+    }
+   ]
+  },
+  "quinn": {
+   "effects": []
+  },
+  "rakan": {
+   "name": "Rakan",
+   "patch": "V25.19",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "hit",
+     "note": "기본 공격·스킬이 적 챔피언 적중마다"
+    }
+   ]
+  },
+  "rammus": {
+   "effects": []
+  },
+  "reksai": {
+   "name": "Rek'Sai",
+   "patch": "V26.13",
+   "effects": [
+    {
+     "from": "E",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "땅굴을 쓸 때"
+    },
+    {
+     "from": "R",
+     "target": "W",
+     "type": "setTo",
+     "value": 1,
+     "trigger": "cast",
+     "note": "R 시전 시 W 남은 쿨 1초 (확인 필요)"
+    }
+   ]
+  },
+  "rell": {
+   "name": "Rell",
+   "patch": "V26.09",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "귀환·부활 시"
+    }
+   ]
+  },
+  "renata": {
+   "effects": []
+  },
+  "renekton": {
+   "effects": []
+  },
+  "rengar": {
+   "effects": []
+  },
+  "riven": {
+   "effects": []
+  },
+  "rumble": {
+   "effects": []
+  },
+  "ryze": {
+   "name": "Ryze",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "다른 기본 스킬을 쓸 때"
+    },
+    {
+     "from": "E",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "다른 기본 스킬을 쓸 때"
+    }
+   ]
+  },
+  "samira": {
+   "name": "Samira",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 시"
+    }
+   ]
+  },
+  "sejuani": {
+   "effects": []
+  },
+  "senna": {
+   "name": "Senna",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "Q",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "기본 공격마다"
+    }
+   ]
+  },
+  "seraphine": {
+   "effects": []
+  },
+  "sett": {
+   "effects": []
+  },
+  "shaco": {
+   "effects": []
+  },
+  "shen": {
+   "name": "Shen",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "P",
+     "target": "P",
+     "type": "seconds",
+     "value": null,
+     "trigger": "hit",
+     "note": "스킬로 다른 챔피언에게 효과를 줄 때"
+    }
+   ]
+  },
+  "shyvana": {
+   "name": "Shyvana",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "Q",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "기본 공격 적중마다"
+    }
+   ]
+  },
+  "singed": {
+   "effects": []
+  },
+  "sion": {
+   "effects": []
+  },
+  "sivir": {
+   "name": "Sivir",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "R",
+     "target": "Q",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "R 지속 중 기본 공격마다 기본 스킬"
+    },
+    {
+     "from": "R",
+     "target": "W",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "R 지속 중 기본 공격마다 기본 스킬"
+    },
+    {
+     "from": "R",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "other",
+     "note": "R 지속 중 기본 공격마다 기본 스킬"
+    }
+   ]
+  },
+  "skarner": {
+   "name": "Skarner",
+   "patch": "V26.06",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "percent",
+     "value": 35,
+     "trigger": "other",
+     "note": "끌고 간 대상이 벽에 부딪힐 때"
+    }
+   ]
+  },
+  "smolder": {
+   "effects": []
+  },
+  "sona": {
+   "name": "Sona",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "R",
+     "type": "seconds",
+     "value": 1.5,
+     "trigger": "other",
+     "note": "최대 중첩에서 Q·W 효과마다"
+    }
+   ]
+  },
+  "soraka": {
+   "effects": []
+  },
+  "swain": {
+   "effects": []
+  },
+  "sylas": {
+   "effects": []
+  },
+  "syndra": {
+   "name": "Syndra",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "W로 푸른 파수꾼을 던질 때"
+    }
+   ]
+  },
+  "tahmkench": {
+   "name": "Tahm Kench",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": null,
+     "trigger": "hit",
+     "note": "W가 적 챔피언 적중 시 (40~50%)"
+    }
+   ]
+  },
+  "taliyah": {
+   "name": "Taliyah",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "가공된 땅 위에서 Q"
+    }
+   ]
+  },
+  "talon": {
+   "name": "Talon",
+   "patch": "V25.22",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "percent",
+     "value": 50,
+     "trigger": "kill",
+     "note": "Q로 처치 시"
+    }
+   ]
+  },
+  "taric": {
+   "name": "Taric",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "P",
+     "target": "Q",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "스킬 후 기본 공격 2회 (1~2초)"
+    },
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "스킬 후 기본 공격 2회 (1~2초)"
+    },
+    {
+     "from": "P",
+     "target": "E",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "스킬 후 기본 공격 2회 (1~2초)"
+    }
+   ]
+  },
+  "teemo": {
+   "effects": []
+  },
+  "thresh": {
+   "name": "Thresh",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "seconds",
+     "value": 2,
+     "trigger": "hit",
+     "note": "Q 사슬이 적에게 맞을 때"
+    }
+   ]
+  },
+  "tristana": {
+   "name": "Tristana",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "챔피언 처치 관여 또는 E 최대 중첩 폭발 시"
+    }
+   ]
+  },
+  "trundle": {
+   "effects": []
+  },
+  "tryndamere": {
+   "name": "Tryndamere",
+   "patch": "V26.06",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.75,
+     "trigger": "other",
+     "note": "치명타 기본 공격마다 (챔피언 1.5초)"
+    }
+   ]
+  },
+  "twistedfate": {
+   "effects": []
+  },
+  "twitch": {
+   "name": "Twitch",
+   "patch": "V26.16",
+   "effects": [
+    {
+     "from": "P",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "kill",
+     "note": "독 걸린 적 챔피언 사망 시"
+    }
+   ]
+  },
+  "udyr": {
+   "name": "Udyr",
+   "patch": "V26.09",
+   "effects": [
+    {
+     "from": "AA",
+     "target": "P",
+     "type": "percent",
+     "value": 5,
+     "trigger": "other",
+     "note": "스킬 후 강화 기본 공격마다"
+    }
+   ]
+  },
+  "urgot": {
+   "effects": []
+  },
+  "varus": {
+   "name": "Varus",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "percent",
+     "value": 11,
+     "trigger": "other",
+     "note": "역병 중첩을 터뜨릴 때 중첩당 기본 스킬"
+    },
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 11,
+     "trigger": "other",
+     "note": "역병 중첩을 터뜨릴 때 중첩당 기본 스킬"
+    },
+    {
+     "from": "W",
+     "target": "E",
+     "type": "percent",
+     "value": 11,
+     "trigger": "other",
+     "note": "역병 중첩을 터뜨릴 때 중첩당 기본 스킬"
+    }
+   ]
+  },
+  "vayne": {
+   "name": "Vayne",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "R",
+     "target": "Q",
+     "type": "percent",
+     "value": null,
+     "trigger": "other",
+     "note": "R 지속 중 Q 쿨 감소 (상태 효과, 미반영)"
+    }
+   ]
+  },
+  "veigar": {
+   "name": "Veigar",
+   "patch": "V26.07",
+   "effects": [
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "패시브 중첩에 따라 W 쿨 감소"
+    }
+   ]
+  },
+  "velkoz": {
+   "effects": []
+  },
+  "vex": {
+   "name": "Vex",
+   "patch": "V26.13",
+   "effects": [
+    {
+     "from": "P",
+     "target": "P",
+     "type": "percent",
+     "value": 25,
+     "trigger": "hit",
+     "note": "표식 대상 적중 시 (처치 시도)"
+    }
+   ]
+  },
+  "vi": {
+   "name": "Vi",
+   "patch": "V26.23",
+   "effects": [
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": 4,
+     "trigger": "other",
+     "note": "패시브 3타 발동마다"
+    }
+   ]
+  },
+  "viego": {
+   "name": "Viego",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "seconds",
+     "value": null,
+     "trigger": "other",
+     "note": "W 충전 시"
+    }
+   ]
+  },
+  "viktor": {
+   "effects": []
+  },
+  "vladimir": {
+   "effects": []
+  },
+  "volibear": {
+   "effects": []
+  },
+  "warwick": {
+   "name": "Warwick",
+   "patch": "V26.09",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "돌진 전 대상 사망 시"
+    },
+    {
+     "from": "W",
+     "target": "W",
+     "type": "percent",
+     "value": 30,
+     "trigger": "other",
+     "note": "범위 내 적 챔피언이 없을 때"
+    }
+   ]
+  },
+  "xayah": {
+   "effects": []
+  },
+  "xerath": {
+   "name": "Xerath",
+   "patch": "V26.17",
+   "effects": [
+    {
+     "from": "P",
+     "target": "P",
+     "type": "seconds",
+     "value": 3.5,
+     "trigger": "kill",
+     "note": "적 처치 시"
+    },
+    {
+     "from": "R",
+     "target": "R",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "R 재사용 없이 끝날 때"
+    }
+   ]
+  },
+  "xinzhao": {
+   "name": "Xin Zhao",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "W",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "강화 기본 공격마다 다른 스킬"
+    },
+    {
+     "from": "Q",
+     "target": "E",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "강화 기본 공격마다 다른 스킬"
+    },
+    {
+     "from": "Q",
+     "target": "R",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "강화 기본 공격마다 다른 스킬"
+    }
+   ]
+  },
+  "yasuo": {
+   "name": "Yasuo",
+   "patch": "V26.22",
+   "effects": [
+    {
+     "from": "E",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "other",
+     "note": "Q 남은 쿨 0.5초 미만일 때 E"
+    }
+   ]
+  },
+  "yone": {
+   "effects": []
+  },
+  "yorick": {
+   "effects": []
+  },
+  "yunara": {
+   "name": "Yunara",
+   "patch": "V26.20",
+   "effects": [
+    {
+     "from": "R",
+     "target": "E",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "R 상태 들어갈 때와 나올 때"
+    },
+    {
+     "from": "R",
+     "target": "W",
+     "type": "percent",
+     "value": 80,
+     "trigger": "cast",
+     "note": "R 상태 들어갈 때와 나올 때 남은 쿨"
+    }
+   ]
+  },
+  "yuumi": {
+   "effects": []
+  },
+  "zaahen": {
+   "effects": []
+  },
+  "zac": {
+   "name": "Zac",
+   "patch": "V26.15",
+   "effects": [
+    {
+     "from": "P",
+     "target": "W",
+     "type": "seconds",
+     "value": 1,
+     "trigger": "other",
+     "note": "패시브 조각을 먹을 때"
+    },
+    {
+     "from": "E",
+     "target": "E",
+     "type": "percent",
+     "value": 50,
+     "trigger": "other",
+     "note": "E 충전을 직접 취소할 때"
+    }
+   ]
+  },
+  "zed": {
+   "name": "Zed",
+   "patch": "V26.10",
+   "effects": [
+    {
+     "from": "E",
+     "target": "W",
+     "type": "seconds",
+     "value": 3,
+     "trigger": "hit",
+     "note": "E가 맞힌 적 챔피언당"
+    }
+   ]
+  },
+  "zeri": {
+   "name": "Zeri",
+   "patch": "V26.18",
+   "effects": [
+    {
+     "from": "Q",
+     "target": "E",
+     "type": "seconds",
+     "value": 0.5,
+     "trigger": "hit",
+     "note": "Q가 적 적중 시 (치명타 1.5초)"
+    },
+    {
+     "from": "E",
+     "target": "Q",
+     "type": "reset",
+     "value": null,
+     "trigger": "cast",
+     "note": "E를 쓸 때마다"
+    }
+   ]
+  },
+  "ziggs": {
+   "name": "Ziggs",
+   "patch": "V26.24",
+   "effects": [
+    {
+     "from": "ANY",
+     "target": "P",
+     "type": "seconds",
+     "value": null,
+     "trigger": "cast",
+     "note": "스킬을 쓸 때마다 패시브 (4~6초)"
+    }
+   ]
+  },
+  "zilean": {
+   "name": "Zilean",
+   "patch": "V26.08",
+   "effects": [
+    {
+     "from": "W",
+     "target": "Q",
+     "type": "seconds",
+     "value": 10,
+     "trigger": "cast",
+     "note": "W를 쓸 때마다"
+    },
+    {
+     "from": "W",
+     "target": "E",
+     "type": "seconds",
+     "value": 10,
+     "trigger": "cast",
+     "note": "W를 쓸 때마다"
+    }
+   ]
+  },
+  "zoe": {
+   "name": "Zoe",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "E",
+     "target": "E",
+     "type": "percent",
+     "value": null,
+     "trigger": "hit",
+     "note": "E가 적 챔피언 적중 시 (16~30%)"
+    }
+   ]
+  },
+  "zyra": {
+   "name": "Zyra",
+   "patch": "V26.21",
+   "effects": [
+    {
+     "from": "W",
+     "target": "W",
+     "type": "seconds",
+     "value": null,
+     "trigger": "kill",
+     "note": "적 처치 시 충전 감소"
+    }
+   ]
+  }
+ }
+}

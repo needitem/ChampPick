@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extractMechanics, delaysFromBin } = require('../src/mechanics');
+const { extractMechanics, delaysFromBin, refundsFromResets: refunds } = require('../src/mechanics');
 
 const champ = {
   passive: { name: '패시브', description: '적을 처치하면 기본 스킬의 재사용 대기시간이 2초 감소합니다.' },
@@ -31,7 +31,14 @@ test('extractMechanics finds resets, reductions and delayed-start skills', () =>
 });
 
 test('extractMechanics tolerates missing data', () => {
-  assert.deepEqual(extractMechanics(null), { resets: [], delayedKeys: [], spinKeys: [], channelKeys: [] });
+  assert.deepEqual(extractMechanics(null), {
+    resets: [],
+    resetSource: 'text',
+    resetNote: '',
+    delayedKeys: [],
+    spinKeys: [],
+    channelKeys: [],
+  });
 });
 
 test('delaysFromBin reads mChannelDuration or a ...Duration data value', () => {
@@ -98,4 +105,59 @@ test('a skill named as the trigger, not the target (키아나 W resets Q)', () =
   for (const m of [onQ, onW]) {
     assert.deepEqual(refundsFromResets(m.resets), { W: { Q: { seconds: 0, percent: 0, reset: true, hit: false } } });
   }
+});
+
+// ---- surveyed per-champion data (src/data/cooldown-effects.json) ----
+const DATA = require('../src/data/cooldown-effects.json');
+const byAlias = (alias) => extractMechanics({ alias, spells: [] });
+const counted = (alias) => refunds(byAlias(alias).resets);
+
+test('every surveyed entry has valid fields', () => {
+  const keys = ['P', 'Q', 'W', 'E', 'R', 'AA', 'ANY'];
+  const names = Object.keys(DATA.champions);
+  assert.ok(names.length >= 170, 'survey covers the roster');
+  for (const [alias, c] of Object.entries(DATA.champions)) {
+    assert.equal(alias, alias.toLowerCase(), alias);
+    if (c.effects.length) assert.ok(c.name && c.patch, alias + ' name/patch');
+    assert.ok(Array.isArray(c.effects), alias + ' effects');
+    for (const e of c.effects) {
+      assert.ok(keys.includes(e.from), alias + ' from ' + e.from);
+      assert.ok(['P', 'Q', 'W', 'E', 'R'].includes(e.target), alias + ' target ' + e.target);
+      assert.ok(['reset', 'seconds', 'percent', 'setTo'].includes(e.type), alias + ' type ' + e.type);
+      assert.ok(['cast', 'hit', 'kill', 'other'].includes(e.trigger), alias + ' trigger ' + e.trigger);
+      assert.ok(e.type === 'reset' || e.value === null || typeof e.value === 'number', alias + ' value');
+      assert.ok(e.note, alias + ' note');
+    }
+  }
+});
+
+test('surveyed champions use the data, not the skill text', () => {
+  const m = byAlias('Zilean');
+  assert.equal(m.resetSource, 'data');
+  assert.deepEqual(counted('zilean'), { W: { Q: { seconds: 10, percent: 0, reset: false, hit: false }, E: { seconds: 10, percent: 0, reset: false, hit: false } } });
+  assert.equal(counted('ryze').W.Q.reset, true);
+  assert.equal(counted('ryze').E.Q.reset, true);
+  assert.equal(counted('qiyana').W.Q.reset, true);
+  assert.equal(counted('kassadin').Q.E.seconds, 0.75);
+  assert.equal(counted('yunara').R.W.percent, 80);
+  assert.equal(counted('yunara').R.E.reset, true);
+  assert.equal(counted('kindred').W.Q.setTo, 4);
+  assert.equal(counted('zeri').E.Q.reset, true);
+  assert.equal(counted('ksante').R.W.reset, true);
+});
+
+test('hit, kill and state effects are shown but not counted', () => {
+  assert.deepEqual(counted('ezreal'), {});
+  assert.deepEqual(counted('katarina'), {});
+  assert.ok(byAlias('ezreal').resets.some((r) => r.use === 'hit'));
+  assert.ok(byAlias('katarina').resets.every((r) => r.use === 'no'));
+  assert.ok(byAlias('katarina').resets.some((r) => r.trigger === 'kill'));
+  // passive and "any skill" sources stay out of the pair calculation
+  assert.ok(!counted('ziggs').ANY);
+});
+
+test('unverified champions carry a note; unknown champions fall back to text', () => {
+  assert.match(byAlias('pyke').resetNote, /확인 필요/);
+  const m = extractMechanics({ alias: 'NotAChampion', spells: [] });
+  assert.equal(m.resetSource, 'text');
 });

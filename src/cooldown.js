@@ -206,12 +206,15 @@ function requiredHaste(a, b, opts = {}) {
     seconds: Math.max(0, (g && g.seconds) || 0),
     percent: Math.min(100, Math.max(0, (g && g.percent) || 0)) / 100,
     reset: !!(g && g.reset),
+    // the cast sets the remaining cooldown to this many seconds at most
+    setTo: g && Number.isFinite(g.setTo) ? Math.max(0, g.setTo) : Infinity,
   });
   const ga = gain(opts.gainA);
   const gb = gain(opts.gainB);
   const need = (x, y, ey, yNoHaste, dy, tx, g) => {
     if (g.reset || g.percent >= 1) return -Infinity; // y is always ready again
     const window = p * x + g.seconds + tx / (1 - g.percent) - dy;
+    if (g.setTo <= window + 1e-9) return -Infinity; // ready again within the window whatever the haste
     if (yNoHaste) return y * Math.max(0, 1 - c) <= window + 1e-9 ? -Infinity : Infinity;
     if (window <= 0) return Infinity;
     const k = window / y + c;
@@ -232,6 +235,7 @@ function mergeGain(fromOther, fromSelf) {
     g.seconds += x.seconds || 0;
     if (x === fromOther) g.percent = x.percent || 0; // a percent cut of its own fresh cooldown is not modelled
     g.reset = g.reset || (!!x.reset && x === fromOther);
+    if (x === fromOther && Number.isFinite(x.setTo)) g.setTo = x.setTo;
     g.hit = g.hit || !!x.hit;
   }
   return g;

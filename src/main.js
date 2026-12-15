@@ -125,8 +125,26 @@ function applyCollapse() {
 
 // In-game card panel width per size preset (settings.overlay.size).
 const GAME_WIDTHS = { s: 240, m: 280, l: 330 };
+// The full view (hold key / editor) is wider so no line has to wrap.
+const GAME_WIDE_WIDTHS = { s: 380, m: 440, l: 520 };
+let panelWide = false;
 function gameWidth() {
-  return GAME_WIDTHS[settings.get().overlay.size] || GAME_WIDTHS.m;
+  const size = settings.get().overlay.size;
+  const table = panelWide ? GAME_WIDE_WIDTHS : GAME_WIDTHS;
+  return table[size] || table.m;
+}
+
+// Apply the current width, growing / shrinking toward the screen's centre:
+// a panel on the right half keeps its right edge, one on the left its left.
+function applyGameWidth() {
+  if (!win || win.isDestroyed() || windowMode !== 'game' || collapsed.game) return;
+  const b = win.getBounds();
+  const width = gameWidth();
+  if (b.width === width) return;
+  const wa = screen.getDisplayMatching(b).workArea;
+  const onRight = b.x + b.width / 2 > wa.x + wa.width / 2;
+  const x = onRight ? b.x + b.width - width : b.x;
+  win.setBounds({ ...b, x: Math.max(wa.x, Math.min(x, wa.x + wa.width - width)), width });
 }
 
 // Champ select and in-game use separate window sizes; each is remembered.
@@ -134,6 +152,7 @@ function setWindowMode(mode) {
   if (!win || win.isDestroyed() || windowMode === mode) return;
   savedBounds[windowMode] = currentBounds();
   windowMode = mode;
+  if (mode !== 'game') panelWide = false;
   let b = savedBounds[mode];
   if (!b && mode === 'game') {
     const wa = screen.getPrimaryDisplay().workArea;
@@ -827,12 +846,8 @@ ipcMain.handle('set-settings', async (_e, patch) => {
   const next = settings.update(patch || {});
   if (patch && 'holdKey' in patch) updateHoldPoll();
   if (patch && ('overlay' in patch || 'holdKey' in patch)) {
-    // new size: widen / narrow the in-game window, keeping its right edge
-    if (win && !win.isDestroyed() && windowMode === 'game') {
-      const b = win.getBounds();
-      const width = gameWidth();
-      if (b.width !== width) win.setBounds({ ...b, x: b.x + b.width - width, width });
-    }
+    // new size: widen / narrow the in-game window
+    applyGameWidth();
     if (liveGame) {
       liveGame.key = '';
       const game = await buildGameState();
@@ -887,6 +902,12 @@ ipcMain.on('overlay-pos', (_e, pos) => {
 });
 
 // In-game panel asks for the height its content needs (unfolded only).
+// The renderer switched between the short and the full view.
+ipcMain.on('panel-wide', (_e, wide) => {
+  panelWide = wide === true;
+  applyGameWidth();
+});
+
 ipcMain.on('fit-height', (_e, h) => {
   if (!win || win.isDestroyed() || windowMode !== 'game' || collapsed.game) return;
   const maxH = screen.getDisplayMatching(win.getBounds()).workArea.height;
@@ -899,8 +920,10 @@ ipcMain.on('fit-height', (_e, h) => {
 ipcMain.on('toggle-collapse', (_e, height) => {
   if (Number.isFinite(height) && height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
+  if (collapsed[windowMode]) panelWide = false;
   applyCollapse();
   updateHoldPoll();
+  applyGameWidth();
   if (windowMode === 'game' && !collapsed.game) pollSoon();
 });
 

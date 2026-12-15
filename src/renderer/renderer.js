@@ -43,8 +43,13 @@ if (window.champpick.onCollapsed) {
         window.champpick.setCollapseShape({ x: r.left, y: r.top, width: r.width, height: r.height });
       });
     }
+    // the main process drops the wide width while folded; resend on unfold
+    lastWide = false;
     // unfolded in game: size the window to the current content again
-    if (!v && lastState && lastState.status === 'in-game') fitWindowToContent();
+    if (!v && lastState && lastState.status === 'in-game') {
+      syncWide();
+      fitWindowToContent();
+    }
   });
 }
 
@@ -254,7 +259,18 @@ function levelOf(s, key) {
 // "W 2번 더 찍기" style hint for the skill points still to spend on a pair.
 // In game: the card panel (cards-ui.js). The DOM is rebuilt only when the
 // markup changes, e.g. not when only the window moved.
+// The full view asks for a wider window so no line wraps; the short view and
+// the dot keep the narrow width. Sent only when the level changes.
+let lastWide = false;
+function syncWide() {
+  const wide = holdActive || detailPinned || cardEditOpen;
+  if (wide === lastWide || !window.champpick.setPanelWide) return;
+  lastWide = wide;
+  window.champpick.setPanelWide(wide);
+}
+
 function renderCooldowns(s) {
+  syncWide();
   const next = cardsHtml(s);
   if (next !== lastCooldownHtml || !contentEl.firstChild) {
     lastCooldownHtml = next;

@@ -1,7 +1,7 @@
 'use strict';
 
 const https = require('https');
-const { delaysFromBin } = require('./mechanics');
+const { delaysFromBin, castTimesFromBin } = require('./mechanics');
 
 // Skill-specific haste from items, read from the client's own item data so
 // values follow the current patch. The live API's general ability haste does
@@ -145,13 +145,16 @@ const TRAIT_TAGS = {
   dash: ['Trait_PlayerSelectedDashDirection', 'Trait_PositiveEffect_Teleport'],
   noHaste: ['Trait_NotBenefitFromHaste'],
 };
+// Spinning skills (승리를 위한 회전): no confirmed tag name, so any Trait_ tag
+// that mentions Spin counts. Text ("회전") fills in where no tag is found.
+const SPIN_TAG = /"Trait_[A-Za-z_]*Spin[A-Za-z_]*"/i;
 
 // bin: characters/<alias>/<alias>.bin.json -> { immobileKeys, dashKeys, noHasteKeys }
 function traitsFromBin(bin, alias) {
   const rec = Object.values(bin || {}).find((v) => v && v.__type === 'CharacterRecord');
   const names = (rec && rec.spellNames) || [];
   const byPath = new Map(Object.entries(bin).map(([k, v]) => [k.toLowerCase(), v]));
-  const out = { immobileKeys: [], dashKeys: [], noHasteKeys: [] };
+  const out = { immobileKeys: [], dashKeys: [], noHasteKeys: [], spinKeys: [] };
   names.slice(0, 4).forEach((name, i) => {
     const spell = byPath.get(('characters/' + alias + '/spells/' + name).toLowerCase());
     const tags = spell && ((spell.mSpell && spell.mSpell.mSpellTags) || spell.mSpellTags);
@@ -160,6 +163,7 @@ function traitsFromBin(bin, alias) {
     if (TRAIT_TAGS.immobile.some((t) => json.includes('"' + t + '"'))) out.immobileKeys.push(key);
     if (TRAIT_TAGS.dash.some((t) => json.includes('"' + t + '"'))) out.dashKeys.push(key);
     if (TRAIT_TAGS.noHaste.some((t) => json.includes('"' + t + '"'))) out.noHasteKeys.push(key);
+    if (SPIN_TAG.test(json)) out.spinKeys.push(key);
   });
   return out;
 }
@@ -180,6 +184,7 @@ function fetchSpellTraits(alias) {
     const p = getJson(BIN_URL + a + '/' + a + '.bin.json').then((bin) => ({
       ...traitsFromBin(bin, a),
       delays: delaysFromBin(bin, a, ['Q', 'W', 'E', 'R']),
+      castTimes: castTimesFromBin(bin, a),
     }));
     p.catch(() => binCache.delete(a)); // allow a retry later
     binCache.set(a, p);

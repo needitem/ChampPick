@@ -36,6 +36,9 @@ const AUGMENTS = [
   { id: 'ultimateAwakening', label: '궁극의 각성 (궁극기 가속 +30)', short: '궁극의 각성', key: 'R', haste: 30, group: 'ult' },
   { id: 'dashing', label: '돌진 (돌진·점멸 스킬 가속 +175)', short: '돌진', target: 'dash', haste: 175, group: 'etc' },
   { id: 'purist', label: '순수주의자 - 마법사 (쿨타임 10%p 추가 감소)', short: '순수주의자', cdr: 0.1, group: 'etc' },
+  // Spin to Win: "Your spinning abilities ... benefit from 30 ability haste"
+  // (arammayhem.com, patch 26.24; 확인 필요 after a patch).
+  { id: 'spinToWin', label: '승리를 위한 회전 (회전 스킬 가속 +30)', short: '회전', target: 'spin', haste: 30, group: 'etc' },
 ];
 const ARCHMAGE_REFUND = 0.3; // 대마법사: 30% of the cast skill's base cooldown
 
@@ -61,13 +64,19 @@ function normalizeMods(m) {
 }
 
 // Haste added on top of the general ability haste for one skill.
-// items (optional): { ult, basic, immobile, immobileKeys, dashKeys }
+// items (optional): { ult, basic, immobile, immobileKeys, dashKeys, spinKeys }
 function extraHaste(key, mods, items) {
   const dashKeys = (items && items.dashKeys) || [];
+  const spinKeys = (items && items.spinKeys) || [];
   let h = 0;
   for (const a of AUGMENTS) {
     if (!mods[a.id] || !a.haste) continue;
-    if (a.key === key || (a.target === 'dash' && dashKeys.includes(key))) h += a.haste;
+    if (
+      a.key === key ||
+      (a.target === 'dash' && dashKeys.includes(key)) ||
+      (a.target === 'spin' && spinKeys.includes(key))
+    )
+      h += a.haste;
   }
   h += (mods.pursuit && mods.pursuit[key]) || 0;
   if (items) {
@@ -85,6 +94,12 @@ function extraCdr(mods) {
 function cooldownFactor(haste, cdr) {
   const h = Number.isFinite(haste) && haste > 0 ? haste : 0;
   return Math.max(0, 100 / (100 + h) - (cdr || 0));
+}
+
+// Cast times may come as one number for every rank or as a per-rank list.
+function castList(v) {
+  if (Array.isArray(v)) return v.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  return Number.isFinite(v) && v > 0 ? [v] : [];
 }
 
 function rankValue(arr, rankIndex) {
@@ -133,6 +148,8 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
     // Seconds the skill stays active before its cooldown starts (spin, channel,
     // recast window), per rank; empty when the skill has no such delay.
     const delays = (items && items.delays && items.delays[key]) || [];
+    // Cast time (선딜) in seconds, per rank or one value; 0 when unknown.
+    const castTimes = castList(items && items.castTimes && items.castTimes[key]);
     return {
       key,
       level,
@@ -144,6 +161,8 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
       haste: round2(haste),
       delays,
       delay: rankValue(delays, Math.max(0, level - 1)),
+      castTimes,
+      castTime: rankValue(castTimes, Math.max(0, level - 1)),
       ...cd,
     };
   });
@@ -157,6 +176,10 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
 //   => AH >= 100 / ((p * A - dB) / B + c) - 100 - eB
 // dB: seconds B stays active before its cooldown starts (spinning skills,
 // channels): that time is lost from the window the refund has to cover.
+// tA: A's cast time (선딜). B's cooldown keeps running while A is being cast,
+// so it adds to the window:  cd(B) <= p * A + tA - dB.
+// Unknown cast/recovery times count as 0, which never makes a pair look
+// easier than it is.
 // A skill that ignores haste either always qualifies or never does.
 function requiredHaste(a, b, opts = {}) {
   const p = opts.refund != null ? opts.refund : 0.3;
@@ -165,16 +188,18 @@ function requiredHaste(a, b, opts = {}) {
   const eb = opts.extraB || 0;
   const da = opts.delayA || 0;
   const db = opts.delayB || 0;
+  const ta = Math.max(0, opts.castA || 0);
+  const tb = Math.max(0, opts.castB || 0);
   if (!(a > 0) || !(b > 0)) return null;
-  const need = (x, y, ey, yNoHaste, dy) => {
-    const window = p * x - dy;
+  const need = (x, y, ey, yNoHaste, dy, tx) => {
+    const window = p * x + tx - dy;
     if (yNoHaste) return y * Math.max(0, 1 - c) <= window + 1e-9 ? -Infinity : Infinity;
     if (window <= 0) return Infinity;
     const k = window / y + c;
     if (k <= 0) return Infinity;
     return k >= 1 ? -Infinity : 100 / k - 100 - ey; // k >= 1: reset even with 0 haste
   };
-  const req = Math.max(need(a, b, eb, opts.noHasteB, db), need(b, a, ea, opts.noHasteA, da));
+  const req = Math.max(need(a, b, eb, opts.noHasteB, db, ta), need(b, a, ea, opts.noHasteA, da, tb));
   if (!Number.isFinite(req)) return req > 0 ? null : 0;
   // epsilon guards float noise (e.g. 150.0000001 must stay 150)
   return Math.max(0, Math.ceil(req - 1e-9));
@@ -209,7 +234,13 @@ function computePairs(rows, abilityHaste, modsIn) {
         if (ia + 1 < minA) return;
         (b.ranks || []).forEach((cb, ib) => {
           if (ib + 1 < minB) return;
-          const req = requiredHaste(ca, cb, { ...o, delayA: rankValue(a.delays, ia), delayB: rankValue(b.delays, ib) });
+          const req = requiredHaste(ca, cb, {
+            ...o,
+            delayA: rankValue(a.delays, ia),
+            delayB: rankValue(b.delays, ib),
+            castA: rankValue(a.castTimes, ia),
+            castB: rankValue(b.castTimes, ib),
+          });
           if (req == null) return;
           const pts = ia + ib;
           if (!best || req < best.required || (req === best.required && pts < best.pts)) {
@@ -220,7 +251,15 @@ function computePairs(rows, abilityHaste, modsIn) {
       if (!best) continue;
 
       const learned = a.level > 0 && b.level > 0;
-      const cur = learned ? requiredHaste(a.base, b.base, { ...o, delayA: a.delay || 0, delayB: b.delay || 0 }) : null;
+      const cur = learned
+        ? requiredHaste(a.base, b.base, {
+            ...o,
+            delayA: a.delay || 0,
+            delayB: b.delay || 0,
+            castA: a.castTime || 0,
+            castB: b.castTime || 0,
+          })
+        : null;
       pairs.push({
         keys: a.key + '+' + b.key,
         keyA: a.key,

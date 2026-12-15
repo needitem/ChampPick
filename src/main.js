@@ -575,21 +575,37 @@ async function buildGameState() {
     // Skill traits from Riot's spell tags in game data: immobilizing (제국의
     // 명령), dash (돌진 augment), not affected by haste. Until they arrive (or
     // if they cannot be fetched) immobilizing skills are guessed from text.
+    // Resets / delayed-start / spinning skills from the client's skill text (this patch).
+    const mech = mechanics.extractMechanics(champion);
     const game = {
       championId,
       champion,
       key: '',
-      traits: { immobileKeys: itemhaste.guessImmobileKeys(champion), dashKeys: [], noHasteKeys: [] },
+      traits: {
+        immobileKeys: itemhaste.guessImmobileKeys(champion),
+        dashKeys: [],
+        noHasteKeys: [],
+        spinKeys: mech.spinKeys.slice(),
+      },
       traitsExact: false,
-      // Resets / delayed-start skills from the client's skill text (this patch).
-      mech: mechanics.extractMechanics(champion),
+      mech,
       delays: {}, // delayed skills' active time per rank, once the bin arrives
+      castTimes: {}, // cast time (선딜) per skill, once the bin arrives
     };
     liveGame = game;
     itemhaste
       .fetchSpellTraits(champion.alias)
       .then((t) => {
-        game.traits = { immobileKeys: t.immobileKeys, dashKeys: t.dashKeys, noHasteKeys: t.noHasteKeys };
+        game.traits = {
+          immobileKeys: t.immobileKeys,
+          dashKeys: t.dashKeys,
+          noHasteKeys: t.noHasteKeys,
+          // tagged spinning skills, plus those the skill text calls 회전
+          spinKeys: ['Q', 'W', 'E', 'R'].filter(
+            (k) => (t.spinKeys || []).includes(k) || game.mech.spinKeys.includes(k)
+          ),
+        };
+        game.castTimes = t.castTimes || {};
         game.delays = Object.fromEntries(
           Object.entries(t.delays || {}).filter(([k]) => game.mech.delayedKeys.includes(k))
         );
@@ -617,6 +633,7 @@ async function buildGameState() {
     ...itemhaste.sumItemHaste(itemIds, data.effects),
     ...liveGame.traits,
     delays: liveGame.delays,
+    castTimes: liveGame.castTimes,
   };
   const key = [
     haste,
@@ -652,7 +669,7 @@ async function buildGameState() {
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
     advice,
-    mech: { ...liveGame.mech, delays: liveGame.delays },
+    mech: { ...liveGame.mech, spinKeys: liveGame.traits.spinKeys, delays: liveGame.delays, castTimes: liveGame.castTimes },
   };
 }
 

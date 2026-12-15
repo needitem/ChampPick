@@ -150,4 +150,29 @@ function delaysFromBin(bin, alias, keys) {
   return out;
 }
 
-module.exports = { extractMechanics, delaysFromBin, plain };
+// Cast time (선딜) of each basic/ultimate spell from the champion .bin.json
+// (mSpell.mCastTime: one number, or a list per rank). A missing value means
+// "unknown" and is left out, so the calculation counts it as 0. Recovery time
+// after the cast (후딜) is not in this data. 확인 필요 in game.
+function castTimesFromBin(bin, alias) {
+  const out = {};
+  if (!bin || !alias) return out;
+  const rec = Object.values(bin).find((v) => v && v.__type === 'CharacterRecord');
+  const names = (rec && rec.spellNames) || [];
+  const byPath = new Map(Object.entries(bin).map(([k, v]) => [k.toLowerCase(), v]));
+  names.slice(0, 4).forEach((name, i) => {
+    const spell = byPath.get(('characters/' + alias + '/spells/' + name).toLowerCase());
+    const m = (spell && spell.mSpell) || spell || {};
+    let v = m.mCastTime;
+    if (Array.isArray(v)) {
+      v = v.filter((x) => Number.isFinite(x) && x >= 0 && x < 5);
+      if (v.length >= 6) v = v.slice(1); // leading rank-0 entry
+      if (v.some((x) => x > 0)) out[KEYS[i]] = v;
+    } else if (Number.isFinite(v) && v > 0 && v < 5) {
+      out[KEYS[i]] = v;
+    }
+  });
+  return out;
+}
+
+module.exports = { extractMechanics, delaysFromBin, castTimesFromBin, plain };

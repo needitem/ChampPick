@@ -44,3 +44,15 @@ test('delaysFromBin reads mChannelDuration or a ...Duration data value', () => {
   assert.deepEqual(d.R.slice(0, 3), [2.5, 2.5, 2.5]);
   assert.deepEqual(d.E, [3, 3, 3, 3, 3, 3]); // SpinDuration wins over SlowDuration
 });
+
+test('castTimesFromBin reads mCastTime and skips unknown values', () => {
+  const { castTimesFromBin } = require('../src/mechanics');
+  const bin = {
+    'Characters/Foo/CharacterRecords/Root': { __type: 'CharacterRecord', spellNames: ['FooQ', 'FooW', 'FooE', 'FooR'] },
+    'Characters/Foo/Spells/FooQ': { mSpell: { mCastTime: 0.25 } },
+    'Characters/Foo/Spells/FooW': { mSpell: {} },
+    'Characters/Foo/Spells/FooE': { mSpell: { mCastTime: [0, 0.4, 0.4, 0.4, 0.4, 0.4] } },
+    'Characters/Foo/Spells/FooR': { mSpell: { mCastTime: 99 } },
+  };
+  assert.deepEqual(castTimesFromBin(bin, 'foo'), { Q: 0.25, E: [0.4, 0.4, 0.4, 0.4, 0.4] });
+});

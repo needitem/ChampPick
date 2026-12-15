@@ -54,6 +54,16 @@ function mechLines(m) {
         : { cls: 'warn', text: k + ' ' + kind + ' 끝난 뒤 쿨 시작 (지속시간 확인 필요, 미반영)', title: '' }
     );
   }
+  // Skills the 승리를 위한 회전 augment speeds up (tag or skill text).
+  if ((m.spinKeys || []).length) {
+    lines.push({ cls: '', text: '회전 스킬 ' + m.spinKeys.join('') + ' (승리를 위한 회전 대상)', title: '태그 또는 스킬 설명 기준, 확인 필요' });
+  }
+  // Cast times (선딜) counted in the calculation; 후딜 is not in the data.
+  const casts = Object.entries(m.castTimes || {}).filter(([, v]) => (Array.isArray(v) ? v.some((x) => x > 0) : v > 0));
+  if (casts.length) {
+    const txt = casts.map(([k, v]) => k + ' ' + (Array.isArray(v) ? v[0] : v) + '초').join(' ');
+    lines.push({ cls: '', text: '선딜 반영 ' + txt, title: '시전 중에도 상대 스킬 쿨이 돌아서 그만큼 유리하게 계산. 후딜은 데이터에 없어 미반영' });
+  }
   return lines;
 }
 

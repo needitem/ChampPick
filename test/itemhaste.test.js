@@ -33,3 +33,12 @@ test('sumItemHaste counts a unique item once', () => {
   const sum = ih.sumItemHaste([7, 7], eff);
   assert.equal(sum.basic, 25);
 });
+
+test('traitsFromBin marks skills with a Spin trait tag', () => {
+  const bin = {
+    'Characters/Foo/CharacterRecords/Root': { __type: 'CharacterRecord', spellNames: ['FooQ', 'FooW', 'FooE', 'FooR'] },
+    'Characters/Foo/Spells/FooQ': { mSpell: { mSpellTags: ['Trait_Damage'] } },
+    'Characters/Foo/Spells/FooE': { mSpell: { mSpellTags: ['Trait_SpinningAbility'] } },
+  };
+  assert.deepEqual(ih.traitsFromBin(bin, 'foo').spinKeys, ['E']);
+});

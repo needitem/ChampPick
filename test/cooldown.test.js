@@ -72,3 +72,29 @@ test('adviseBuild skips owned items and is empty when the loop already works', (
   assert.equal(done.base.shortfall, 0);
   assert.equal(done.augments.length + done.items.length, 0);
 });
+
+test('cast time (선딜) of the refunding skill widens the window', () => {
+  assert.equal(c.requiredHaste(10, 10), 234); // 100/0.3 - 100 = 233.3
+  // 3 s refund + 0.5 s of cooldown that passes while the other skill is cast
+  assert.equal(c.requiredHaste(10, 10, { castA: 0.5, castB: 0.5 }), 186); // 100/0.35 - 100
+  // only one side cast: the other direction still decides
+  assert.equal(c.requiredHaste(10, 10, { castA: 0.5 }), 234);
+});
+
+test('승리를 위한 회전 adds 30 haste to spinning skills only', () => {
+  const items = { spinKeys: ['E'] };
+  const { rows } = c.computeAll(champ(), { Q: { abilityLevel: 1 }, E: { abilityLevel: 1 } }, 0, { spinToWin: true }, items);
+  assert.equal(rows.find((r) => r.key === 'E').extraHaste, 30);
+  assert.equal(rows.find((r) => r.key === 'Q').extraHaste, 0);
+  const off = c.computeAll(champ(), {}, 0, {}, items).rows.find((r) => r.key === 'E');
+  assert.equal(off.extraHaste, 0);
+});
+
+test('cast times reach the pair calculation', () => {
+  const lv = { Q: { abilityLevel: 1 }, W: { abilityLevel: 1 } };
+  const plain = c.computePairs(c.computeAll(champ(), lv, 0, {}, {}).rows, 0, {});
+  const cast = c.computePairs(c.computeAll(champ(), lv, 0, {}, { castTimes: { Q: 0.5, W: [0.5, 0.5, 0.5, 0.5, 0.5] } }).rows, 0, {});
+  const qw = (ps) => ps.find((p) => p.keys === 'Q+W');
+  assert.equal(qw(plain).best.required, 234);
+  assert.equal(qw(cast).best.required, 186);
+});

@@ -9,10 +9,27 @@ function afterText(x) {
 }
 
 // e.g. "Q→W 초기화(조건부)", "W 쿨 2초↓", "P→QWE 쿨 10%↓"
+const FROM_LABEL = { AA: '평타', ANY: '스킬' };
+
 function resetText(r) {
-  const what = r.type === 'reset' ? '초기화' : '쿨 ' + r.value + (r.type === 'percent' ? '%↓' : '초↓');
-  const head = r.from === r.target ? r.target : r.from + '→' + r.target;
-  return head + ' ' + what + (r.conditional ? '(조건부)' : '');
+  const n = r.value != null ? r.value : '';
+  const what =
+    r.type === 'reset' ? '초기화' : r.type === 'setTo' ? '쿨 ' + (n !== '' ? n + '초로' : '감소') : '쿨 ' + n + (r.type === 'percent' ? '%↓' : n !== '' ? '초↓' : '↓');
+  const from = FROM_LABEL[r.from] || r.from;
+  const head = r.from === r.target ? r.target : from + '→' + r.target;
+  const use =
+    r.use === 'yes'
+      ? r.trigger === 'target'
+        ? ' (대상 지정 적중, 반영됨)'
+        : ' (반영됨)'
+      : r.use === 'hit'
+        ? ' (적중 조건, 미반영)'
+        : r.trigger === 'kill'
+          ? ' (처치 조건, 미반영)'
+          : r.conditional
+            ? ' (조건부, 미반영)'
+            : ' (미반영)';
+  return head + ' ' + what + use;
 }
 
 function mechLines(m) {
@@ -21,12 +38,13 @@ function mechLines(m) {
   // one line per source and effect: "P→QWE 쿨 2초↓(조건부)"
   const groups = new Map();
   for (const r of m.resets || []) {
-    const id = [r.from, r.type, r.value, r.conditional, r.from === r.target].join('|');
+    const id = [r.from, r.type, r.value, r.use, r.trigger, r.conditional, r.from === r.target].join('|');
     const g = groups.get(id);
     if (g) g.target += r.target;
     else groups.set(id, { ...r });
   }
   for (const r of groups.values()) lines.push({ cls: '', text: resetText(r), title: r.text });
+  if (m.resetNote) lines.push({ cls: 'warn', text: m.resetNote, title: '' });
   for (const k of m.delayedKeys || []) {
     const d = (m.delays || {})[k];
     const kind = (m.spinKeys || []).includes(k) ? '회전' : (m.channelKeys || []).includes(k) ? '정신 집중' : '효과';

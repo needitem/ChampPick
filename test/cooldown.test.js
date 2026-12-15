@@ -79,9 +79,18 @@ test('isSpecificAugment keeps per-skill and situational haste only', () => {
 test('adviseBuild offers the per-skill augment for the slow skill of the pair', () => {
   const a = c.adviseBuild({ champion: champ({ Q: 16, W: 8, E: 20, R: 60 }), abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog: [], ownedNames: [] });
   assert.equal(a.base.keys, 'Q+E');
-  assert.equal(a.augments[0].id, 'breadAndCheese');
-  assert.ok(a.augments[0].shortfall < a.base.shortfall);
+  const bread = a.augments.find((x) => x.id === 'breadAndCheese');
+  assert.ok(bread && bread.shortfall < a.base.shortfall);
   assert.ok(!a.augments.some((x) => x.id === 'purist'));
+});
+
+test('adviseBuild offers 가속 추구 on the best single skill while no quest is set', () => {
+  const ch = champ({ Q: 16, W: 8, E: 20, R: 60 });
+  const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog: [], ownedNames: [] });
+  const p = a.augments.find((x) => x.id === 'pursuit');
+  assert.ok(p && p.key === 'E' && p.shortfall < a.base.shortfall);
+  const set = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, mods: { pursuit: { Q: 80 } }, items: {}, catalog: [], ownedNames: [] });
+  assert.ok(!set.augments.some((x) => x.id === 'pursuit'));
 });
 
 test('adviseBuild judges an item by its skill-specific haste alone', () => {

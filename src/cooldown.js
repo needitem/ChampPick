@@ -321,6 +321,25 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
     if (gain > 0) out.augments.push({ kind: 'augment', id: a.id, name: a.label.replace(/\s*\(.*\)$/, ''), shortfall: r.shortfall, gain, keys: r.keys });
   }
 
+  // 가속 추구: a quest on one chosen ability ("Hit enemy champions with your
+  // chosen ability ..." - arammayhem.com, patch 26.24), so it is specific
+  // haste. Offered for the best single key at the finished quest (+160,
+  // wiki value, 확인 필요), only while no key has the quest yet.
+  const pur = mods.pursuit || {};
+  if (!KEYS.some((k) => pur[k])) {
+    const top = PURSUIT_STEPS[PURSUIT_STEPS.length - 1];
+    let best = null;
+    for (const k of KEYS) {
+      const r = bestShortfall(champion, abilities, h, { ...mods, pursuit: { ...pur, [k]: top } }, it);
+      if (r && (!best || r.shortfall < best.r.shortfall)) best = { k, r };
+    }
+    if (best) {
+      const gain = base.shortfall - best.r.shortfall;
+      if (gain > 0)
+        out.augments.push({ kind: 'augment', id: 'pursuit', key: best.k, name: '가속 추구 (' + best.k + ' 퀘스트 완료)', shortfall: best.r.shortfall, gain, keys: best.r.keys });
+    }
+  }
+
   const owned = new Set(ownedNames || []);
   for (const c of catalog || []) {
     if (owned.has(c.name)) continue;

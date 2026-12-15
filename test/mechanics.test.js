@@ -56,3 +56,33 @@ test('castTimesFromBin reads mCastTime and skips unknown values', () => {
   };
   assert.deepEqual(castTimesFromBin(bin, 'foo'), { Q: 0.25, E: [0.4, 0.4, 0.4, 0.4, 0.4] });
 });
+
+const sp = (key, name, description) => ({ spellKey: key, name, description });
+
+test('cooldown cuts between skills: named, other basics, every skill, other casts', () => {
+  const { refundsFromResets } = require('../src/mechanics');
+  const zilean = extractMechanics({
+    spells: [sp('q', '시간 폭탄', '폭탄'), sp('w', '되감기', '다른 기본 스킬의 재사용 대기시간이 10초 감소합니다.'), sp('e', '시간 왜곡', 'x'), sp('r', '시간 역행', 'x')],
+  });
+  assert.deepEqual(zilean.resets.map((r) => [r.from, r.target, r.value, r.use]), [['W', 'Q', 10, 'yes'], ['W', 'E', 10, 'yes']]);
+  const ryze = extractMechanics({
+    spells: [sp('q', '과부하', '라이즈가 다른 기본 스킬을 사용하면 과부하의 재사용 대기시간이 초기화됩니다.'), sp('w', '룬 감옥', 'x'), sp('e', '주문 플럭스', 'x'), sp('r', '공간 왜곡', 'x')],
+  });
+  assert.deepEqual(refundsFromResets(ryze.resets), {
+    W: { Q: { seconds: 0, percent: 0, reset: true, hit: false } },
+    E: { Q: { seconds: 0, percent: 0, reset: true, hit: false } },
+  });
+  const ezreal = extractMechanics({
+    spells: [sp('q', '신비한 화살', '적에게 적중하면 모든 스킬의 재사용 대기시간이 1.5초 감소합니다.'), sp('w', 'w', 'x'), sp('e', 'e', 'x'), sp('r', 'r', 'x')],
+  });
+  assert.deepEqual(ezreal.resets.map((r) => r.target), ['Q', 'W', 'E', 'R']);
+  assert.ok(ezreal.resets.every((r) => r.use === 'hit' && r.value === 1.5));
+});
+
+test('kill-conditioned and passive cuts are shown but not calculated', () => {
+  const { refundsFromResets } = require('../src/mechanics');
+  const m = extractMechanics(champ);
+  assert.equal(m.resets.find((r) => r.from === 'Q').use, 'no'); // 처치하면 초기화
+  assert.ok(m.resets.filter((r) => r.from === 'P').every((r) => r.use === 'no'));
+  assert.deepEqual(refundsFromResets(m.resets), { W: { Q: { seconds: 0, percent: 50, reset: false, hit: false } } });
+});

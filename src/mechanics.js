@@ -16,6 +16,7 @@
 // functions, no Electron or network, so they can be tested alone.
 
 const KEYS = ['Q', 'W', 'E', 'R'];
+const BASIC = ['Q', 'W', 'E'];
 
 const COOLDOWN = '재사용 대기(?:시간|하는 시간)';
 const RE_RESET = new RegExp(COOLDOWN + '(?:이|을|가)?\\s*(?:즉시\\s*|모두\\s*)?초기화');
@@ -25,7 +26,18 @@ const RE_DELAYED = new RegExp(
   '(?:끝난|종료된|끝나야|종료되어야|끝나면|종료되면|끝난 후|종료된 후|마친 후|사라지면)[^.。]*?' + COOLDOWN + '[^.。]*?(?:시작|적용|돌기)' +
     '|' + COOLDOWN + '(?:은|는)[^.。]*?(?:끝난|종료된|마친)\\s*(?:후|뒤)(?:에|부터)?[^.。]*?시작'
 );
-const RE_CONDITION = /처치|관여|적중|맞히|명중|피해를 입히|공격하면|기본 공격|막아|흡수|회수|주우|획득|중첩/;
+const RE_CONDITION = /처치|관여|적중|맞히|맞은|맞으면|명중|피해를 입히|공격하면|기본 공격|막아|흡수|회수|주우|획득|중첩/;
+// Conditions the archmage loop cannot count on (kills, pick-ups, stacks,
+// blocking): such effects are shown but never calculated.
+const RE_KILL = /처치|관여|막아|흡수|회수|주우|획득|중첩|기본 공격/;
+// "If it hits": counted, as an assumption that the skill lands (적중 가정).
+const RE_HIT = /적중|맞히|맞은|맞으면|명중|피해를 입히|공격하면/;
+// "When Ryze casts another basic ability, Overload's cooldown resets":
+// the trigger is the OTHER skills, the target is this one.
+const RE_OTHERS_CAST = /다른\s*(기본\s*)?스킬(?:을|를|로)?\s*(?:사용|시전)/;
+// Targets named as a group instead of by skill name.
+const RE_OTHER_BASIC = /다른\s*기본\s*스킬/;
+const RE_ALL = /모든\s*(기본\s*)?스킬/;
 const RE_SPIN = /회전/;
 const RE_CHANNEL = /정신 집중|채널링|집중하/;
 
@@ -90,20 +102,37 @@ function extractMechanics(champion) {
       else if ((m = sent.match(RE_PERCENT))) (type = 'percent'), (value = parseFloat(m[1]));
       else if ((m = sent.match(RE_SECONDS))) (type = 'seconds'), (value = parseFloat(m[1]));
       if (!type) continue;
-      let targets = namedKeys(sent, spells, src.key);
-      // No other skill named: the sentence is about the skill itself (or, in
-      // the passive, about "기본 스킬" - every basic ability).
-      if (!targets.length) targets = src.key === 'P' ? (/기본 스킬/.test(sent) ? ['Q', 'W', 'E'] : []) : [src.key];
-      for (const target of targets) {
-        const id = src.key + '>' + target + ':' + type;
+      const kill = RE_KILL.test(sent);
+      const hit = !kill && RE_HIT.test(sent);
+      const pairs = []; // [from, target]
+      let m2;
+      if (src.key !== 'P' && (m2 = sent.match(RE_OTHERS_CAST))) {
+        // other skills' casts reset / reduce this one
+        const pool = m2[1] ? BASIC : KEYS;
+        for (const k of pool) if (k !== src.key) pairs.push([k, src.key]);
+      } else {
+        let targets = namedKeys(sent, spells, src.key);
+        if (!targets.length) {
+          let m3;
+          if (src.key === 'P') targets = /기본 스킬/.test(sent) ? BASIC.slice() : [];
+          else if ((m3 = sent.match(RE_ALL))) targets = m3[1] ? BASIC.slice() : KEYS.slice();
+          else if (RE_OTHER_BASIC.test(sent)) targets = BASIC.filter((k) => k !== src.key);
+          else targets = [src.key]; // about the skill itself
+        }
+        for (const t of targets) pairs.push([src.key, t]);
+      }
+      for (const [from, target] of pairs) {
+        const id = from + '>' + target + ':' + type;
         if (seen.has(id)) continue;
         seen.add(id);
         resets.push({
-          from: src.key,
+          from,
           target,
           type,
           value,
           conditional: RE_CONDITION.test(sent),
+          // counted in the calculation: yes (always), hit (assumes it lands), no
+          use: from === 'P' || kill || (type !== 'reset' && !(value > 0)) ? 'no' : hit ? 'hit' : 'yes',
           text: trimText(sent),
         });
       }
@@ -175,4 +204,22 @@ function castTimesFromBin(bin, alias) {
   return out;
 }
 
-module.exports = { extractMechanics, delaysFromBin, castTimesFromBin, plain };
+// Effects the calculation counts, as { from: { target: { seconds, percent,
+// reset, hit } } }: casting `from` cuts `target`'s cooldown. Passive and
+// kill / pick-up conditioned effects are left out (shown only).
+function refundsFromResets(resets) {
+  const out = {};
+  for (const r of resets || []) {
+    if (!r || (r.use !== 'yes' && r.use !== 'hit')) continue;
+    if (!KEYS.includes(r.from) || !KEYS.includes(r.target)) continue;
+    const slot = ((out[r.from] = out[r.from] || {})[r.target] =
+      out[r.from][r.target] || { seconds: 0, percent: 0, reset: false, hit: false });
+    if (r.type === 'reset') slot.reset = true;
+    else if (r.type === 'seconds') slot.seconds += r.value;
+    else if (r.type === 'percent') slot.percent = Math.min(100, Math.max(slot.percent, r.value));
+    if (r.use === 'hit') slot.hit = true;
+  }
+  return out;
+}
+
+module.exports = { extractMechanics, refundsFromResets, delaysFromBin, castTimesFromBin, plain };

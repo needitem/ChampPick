@@ -156,3 +156,30 @@ test('a fixed target pair leads the list and drives the advice', () => {
   const same = c.orderPairs(c.computePairs(rows, 100, null), 'bad');
   assert.ok(!same.some((p) => p.target));
 });
+
+test('requiredHaste counts the champion own cooldown cuts', () => {
+  const { requiredHaste } = require('../src/cooldown');
+  const o = { refund: 0.3 };
+  assert.equal(requiredHaste(10, 10, o), 234);
+  // 2 s off each skill per loop: window 3 + 2 = 5 -> 100
+  assert.equal(requiredHaste(10, 10, { ...o, gainA: { seconds: 2 }, gainB: { seconds: 2 } }), 100);
+  // only B is reset: A still needs the plain 234
+  assert.equal(requiredHaste(10, 10, { ...o, gainB: { reset: true } }), 234);
+  assert.equal(requiredHaste(10, 10, { ...o, gainA: { reset: true }, gainB: { reset: true } }), 0);
+  // 50% of the remaining cooldown, 1 s casts: window 3 + 1 / 0.5 = 5 -> 100
+  assert.equal(requiredHaste(10, 10, { ...o, castA: 1, castB: 1, gainA: { percent: 50 }, gainB: { percent: 50 } }), 100);
+});
+
+test('computePairs reads cuts from the rows (W cast takes 10 s off Q)', () => {
+  const { computePairs } = require('../src/cooldown');
+  const row = (key, ranks, refunds) => ({ key, level: 1, ranks, base: ranks[0], extraHaste: 0, refunds: refunds || {} });
+  const plain = computePairs([row('Q', [10]), row('W', [20])], 0, {});
+  const cut = computePairs([row('Q', [10]), row('W', [20], { Q: { seconds: 10 } })], 0, {});
+  // Q needs: 10 * 100/(100+h) <= 0.3*20 (+10). Plain: 67, with the cut: always.
+  // W needs: 20 * 100/(100+h) <= 3 -> 567 either way.
+  assert.equal(plain[0].best.required, 567);
+  assert.equal(cut[0].best.required, 567);
+  const both = computePairs([row('Q', [10], { W: { seconds: 10 } }), row('W', [20], { Q: { seconds: 10 } })], 0, {});
+  // W: window 3 + 10 = 13 -> 100/(13/20) - 100 = 53.8 -> 54
+  assert.equal(both[0].best.required, 54);
+});

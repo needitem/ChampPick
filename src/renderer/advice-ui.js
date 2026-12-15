@@ -12,7 +12,8 @@ function afterText(x) {
 function resetText(r) {
   const what = r.type === 'reset' ? '초기화' : '쿨 ' + r.value + (r.type === 'percent' ? '%↓' : '초↓');
   const head = r.from === r.target ? r.target : r.from + '→' + r.target;
-  return head + ' ' + what + (r.conditional ? '(조건부)' : '');
+  const use = r.use === 'yes' ? ' (반영됨)' : r.use === 'hit' ? ' (적중 가정, 반영됨)' : r.conditional ? ' (조건부, 미반영)' : ' (미반영)';
+  return head + ' ' + what + use;
 }
 
 function mechLines(m) {
@@ -21,7 +22,7 @@ function mechLines(m) {
   // one line per source and effect: "P→QWE 쿨 2초↓(조건부)"
   const groups = new Map();
   for (const r of m.resets || []) {
-    const id = [r.from, r.type, r.value, r.conditional, r.from === r.target].join('|');
+    const id = [r.from, r.type, r.value, r.use, r.conditional, r.from === r.target].join('|');
     const g = groups.get(id);
     if (g) g.target += r.target;
     else groups.set(id, { ...r });

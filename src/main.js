@@ -648,6 +648,8 @@ async function buildGameState() {
       },
       traitsExact: false,
       mech,
+      // cooldown cuts the calculation counts (casts and hits, not kills)
+      refunds: mechanics.refundsFromResets(mech.resets),
       delays: {}, // delayed skills' active time per rank, once the bin arrives
       castTimes: {}, // cast time (선딜) per skill, once the bin arrives
     };
@@ -693,6 +695,7 @@ async function buildGameState() {
     ...liveGame.traits,
     delays: liveGame.delays,
     castTimes: liveGame.castTimes,
+    refunds: liveGame.refunds,
   };
   const target = settings.get().targetPairs[championId] || null;
   const key = [

@@ -150,9 +150,13 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
     const delays = (items && items.delays && items.delays[key]) || [];
     // Cast time (선딜) in seconds, per rank or one value; 0 when unknown.
     const castTimes = castList(items && items.castTimes && items.castTimes[key]);
+    // Cooldown cuts this skill's cast gives to skills (itself included), read
+    // from the skill text: { W: { seconds, percent, reset, hit } }.
+    const refunds = (items && items.refunds && items.refunds[key]) || {};
     return {
       key,
       level,
+      refunds,
       ranks: spell ? rankCooldowns(spell, key) : [],
       name: spell ? spell.name : key,
       iconPath: spell ? spell.abilityIconPath : null,
@@ -180,6 +184,13 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
 // so it adds to the window:  cd(B) <= p * A + tA - dB.
 // Unknown cast/recovery times count as 0, which never makes a pair look
 // easier than it is.
+// gainB: the champion's own cooldown cuts on B per loop, from A's cast and
+// from B's own cast (e.g. 질리언 W -> Q 10초, 이즈리얼 Q 적중 -> 전부 1.5초,
+// 라이즈 W/E -> Q 초기화). Flat seconds add to the window; a reset makes that
+// direction always hold; a percent cut of the remaining cooldown is counted
+// after the refund, the conservative order (확인 필요):
+//   (cd(B) + dB - p * A - s) * (1 - q) <= tA
+//   => cd(B) <= p * A + s + tA / (1 - q) - dB
 // A skill that ignores haste either always qualifies or never does.
 function requiredHaste(a, b, opts = {}) {
   const p = opts.refund != null ? opts.refund : 0.3;
@@ -191,18 +202,39 @@ function requiredHaste(a, b, opts = {}) {
   const ta = Math.max(0, opts.castA || 0);
   const tb = Math.max(0, opts.castB || 0);
   if (!(a > 0) || !(b > 0)) return null;
-  const need = (x, y, ey, yNoHaste, dy, tx) => {
-    const window = p * x + tx - dy;
+  const gain = (g) => ({
+    seconds: Math.max(0, (g && g.seconds) || 0),
+    percent: Math.min(100, Math.max(0, (g && g.percent) || 0)) / 100,
+    reset: !!(g && g.reset),
+  });
+  const ga = gain(opts.gainA);
+  const gb = gain(opts.gainB);
+  const need = (x, y, ey, yNoHaste, dy, tx, g) => {
+    if (g.reset || g.percent >= 1) return -Infinity; // y is always ready again
+    const window = p * x + g.seconds + tx / (1 - g.percent) - dy;
     if (yNoHaste) return y * Math.max(0, 1 - c) <= window + 1e-9 ? -Infinity : Infinity;
     if (window <= 0) return Infinity;
     const k = window / y + c;
     if (k <= 0) return Infinity;
     return k >= 1 ? -Infinity : 100 / k - 100 - ey; // k >= 1: reset even with 0 haste
   };
-  const req = Math.max(need(a, b, eb, opts.noHasteB, db, ta), need(b, a, ea, opts.noHasteA, da, tb));
+  const req = Math.max(need(a, b, eb, opts.noHasteB, db, ta, gb), need(b, a, ea, opts.noHasteA, da, tb, ga));
   if (!Number.isFinite(req)) return req > 0 ? null : 0;
   // epsilon guards float noise (e.g. 150.0000001 must stay 150)
   return Math.max(0, Math.ceil(req - 1e-9));
+}
+
+// Cuts on one skill from the partner's cast and from its own cast, combined.
+function mergeGain(fromOther, fromSelf) {
+  const g = { seconds: 0, percent: 0, reset: false, hit: false };
+  for (const x of [fromOther, fromSelf]) {
+    if (!x) continue;
+    g.seconds += x.seconds || 0;
+    if (x === fromOther) g.percent = x.percent || 0; // a percent cut of its own fresh cooldown is not modelled
+    g.reset = g.reset || (!!x.reset && x === fromOther);
+    g.hit = g.hit || !!x.hit;
+  }
+  return g;
 }
 
 // Every skill pair, with
@@ -224,6 +256,8 @@ function computePairs(rows, abilityHaste, modsIn) {
         extraB: b.extraHaste || 0,
         noHasteA: !!a.noHaste,
         noHasteB: !!b.noHaste,
+        gainA: mergeGain((b.refunds || {})[a.key], (a.refunds || {})[a.key]),
+        gainB: mergeGain((a.refunds || {})[b.key], (b.refunds || {})[b.key]),
       };
 
       // Skill points cannot be taken back: only levels >= the current ones.

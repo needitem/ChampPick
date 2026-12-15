@@ -5,6 +5,16 @@ const contentEl = document.getElementById('content');
 const connEl = document.getElementById('conn');
 document.getElementById('close').onclick = () => window.champpick.close();
 
+// Broken champion/skill icons are hidden. One capturing listener instead of
+// inline onerror handlers, which the Content-Security-Policy forbids.
+document.addEventListener(
+  'error',
+  (e) => {
+    if (e.target && e.target.tagName === 'IMG') e.target.style.visibility = 'hidden';
+  },
+  true
+);
+
 let busy = false;
 let lastState = null;
 let settingsOpen = false;
@@ -33,8 +43,21 @@ if (window.champpick.onCollapsed) {
         window.champpick.setCollapseShape({ x: r.left, y: r.top, width: r.width, height: r.height });
       });
     }
+    // the main process drops the wide width while folded; resend on unfold
+    lastWide = false;
     // unfolded in game: size the window to the current content again
-    if (!v && lastState && lastState.status === 'in-game') fitWindowToContent();
+    if (!v && lastState && lastState.status === 'in-game') {
+      syncWide();
+      fitWindowToContent();
+    }
+  });
+}
+
+// Hold key down / up (main process polls it in game): full view while held.
+if (window.champpick.onHold) {
+  window.champpick.onHold((v) => {
+    holdActive = v;
+    if (!settingsOpen && lastState && lastState.status === 'in-game') render(lastState);
   });
 }
 
@@ -61,6 +84,7 @@ function nameOf(s, id) {
 }
 
 function render(s) {
+  if (s.status !== 'in-game') lastCooldownHtml = '';
   // in game: no status line, only the archmage panel
   if (statusEl.style) statusEl.style.display = s.status === 'in-game' ? 'none' : '';
   // in game: compact, translucent panel (see body.in-game in style.css)
@@ -117,7 +141,7 @@ function renderChampSelect(s) {
     );
     if (s.bench.length === 0) {
       html.push(
-        '<div class="empty" style="padding:14px">교체 가능한 챔피언이 없습니다</div>'
+        '<div class="empty compact">교체 가능한 챔피언이 없습니다</div>'
       );
     } else {
       html.push('<div class="grid">');
@@ -233,53 +257,31 @@ function levelOf(s, key) {
 }
 
 // "W 2번 더 찍기" style hint for the skill points still to spend on a pair.
-function pointsHint(s, p) {
-  const parts = [];
-  for (const [key, target] of [[p.keyA, p.best.levelA], [p.keyB, p.best.levelB]]) {
-    const more = target - levelOf(s, key);
-    if (more > 0) parts.push(key + ' ' + more + '번');
-  }
-  return parts.length ? parts.join(', ') + ' 더' : '레벨 완성';
+// In game: the card panel (cards-ui.js). The DOM is rebuilt only when the
+// markup changes, e.g. not when only the window moved.
+// The full view asks for a wider window so no line wraps; the short view and
+// the dot keep the narrow width. Sent only when the level changes.
+let lastWide = false;
+function syncWide() {
+  const wide = holdActive || detailPinned || cardEditOpen;
+  if (wide === lastWide || !window.champpick.setPanelWide) return;
+  lastWide = wide;
+  window.champpick.setPanelWide(wide);
 }
 
-// Skill-specific haste picked up from purchased items, e.g. "기본+25 이동불가(E)+20".
-function itemsText(s) {
-  const it = s.items;
-  if (!it) return '';
-  const parts = [];
-  if (it.ult) parts.push('궁+' + it.ult);
-  if (it.basic) parts.push('기본+' + it.basic);
-  if (it.immobile) parts.push('이동불가(' + ((it.immobileKeys || []).join('') || '-') + ')+' + it.immobile);
-  return parts.join(' ');
-}
-
-// Compact archmage (대마법사) table: pair, target levels, haste needed, still
-// missing. The first row is the recommendation.
 function renderCooldowns(s) {
-  const html = [];
-  const pairs = (s.pairs || []).slice(0, 4);
-  if (pairs.length) {
-    html.push('<table class="am-table"><thead><tr><th>대마법사</th><th>목표</th><th>필요</th><th>부족</th></tr></thead><tbody>');
-    pairs.forEach((p, i) => {
-      const short = Math.max(0, Math.ceil(p.best.required - (s.abilityHaste || 0)));
-      html.push(
-        '<tr class="' + (i === 0 ? 'top' : '') + '">' +
-          '<td>' + (i === 0 ? '★' : '') + p.keyA + '↔' + p.keyB + '</td>' +
-          '<td>' + p.keyA + p.best.levelA + '·' + p.keyB + p.best.levelB + '</td>' +
-          '<td class="num">' + p.best.required + '</td>' +
-          '<td class="num ' + (short ? 'short' : 'ok') + '">' + (short ? short : '가능') + '</td>' +
-        '</tr>'
-      );
-    });
-    html.push('</tbody></table>');
-    const notes = [pointsHint(s, pairs[0]), itemsText(s)].filter(Boolean);
-    html.push('<div class="am-note">' + notes.join(' · ') + '</div>');
+  syncWide();
+  const next = cardsHtml(s);
+  if (next !== lastCooldownHtml || !contentEl.firstChild) {
+    lastCooldownHtml = next;
+    contentEl.innerHTML = next;
+    bindMods(s);
+    bindCards(s);
+    fitWindowToContent();
   }
-  html.push(modsHtml(s)); // mods-ui.js
-  contentEl.innerHTML = html.join('');
-  bindMods(s);
-  fitWindowToContent();
+  applyCardStyle(s);
 }
+let lastCooldownHtml = '';
 
 // In game the window height follows the content (e.g. folding the augment
 // section shrinks it). Measured from the last element's bottom edge.
@@ -300,7 +302,7 @@ function champImg(s, id, cls) {
     cls +
     '" src="' +
     iconUrl(s, id) +
-    '" onerror="this.style.visibility=\'hidden\'" />'
+    '" />'
   );
 }
 

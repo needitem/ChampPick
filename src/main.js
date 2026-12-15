@@ -13,7 +13,13 @@ const itemhaste = require('./itemhaste');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
-const { computeAll, computePairs, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const holdkey = require('./holdkey');
+const mechanics = require('./mechanics');
+const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+
+// One overlay at a time: a second copy would double every automatic swap.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
 
 let win = null;
 let creds = null;
@@ -34,6 +40,9 @@ let lastSess = null;
 let swapInFlight = false;
 let lastSwapTry = 0;
 let swapRetryTimer = null;
+let swapRetries = 0; // failed attempts for the current target
+let swapRetryFor = 0;
+const SWAP_RETRY_MAX = 12; // 0.25 s, then backing off to 2 s: ~10 s in total
 let spellsAppliedFor = 0; // champion id whose spells were last applied this champ select
 let autoMsg = '';
 // Champions I gave away myself this champ select (bench swap, trade, reroll):
@@ -45,6 +54,15 @@ let spellList = null; // summoner spells usable in ARAM / 아수라장
 
 const POLL_MS_FAST = 1000; // champ select: swaps must feel instant
 const POLL_MS_SLOW = 2000; // lobby / in game
+// In game every request is answered by the game process (live API) or the
+// client running next to it (LCU), so they are kept to what the panel needs:
+const PHASE_CHECK_MS_GAME = 10 * 1000; // LCU phase only to notice the game end
+const ITEMS_MS_GAME = 6 * 1000; // items change far less often than haste
+const POLL_MS_FOLDED = 5000; // folded panel: no live API calls at all
+let lastPhase = null;
+let lastPhaseAt = 0;
+let lastItemIds = [];
+let lastItemsAt = 0;
 
 // Phases in which the in-game cooldown panel may be shown.
 const LIVE_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
@@ -105,21 +123,79 @@ function applyCollapse() {
   send('collapsed', collapsed[windowMode]);
 }
 
+// In-game card panel width per size preset (settings.overlay.size).
+const GAME_WIDTHS = { s: 240, m: 280, l: 330 };
+// The full view (hold key / editor) is wider so no line has to wrap.
+const GAME_WIDE_WIDTHS = { s: 380, m: 440, l: 520 };
+let panelWide = false;
+function gameWidth() {
+  const size = settings.get().overlay.size;
+  const table = panelWide ? GAME_WIDE_WIDTHS : GAME_WIDTHS;
+  return table[size] || table.m;
+}
+
+// Apply the current width, growing / shrinking toward the screen's centre:
+// a panel on the right half keeps its right edge, one on the left its left.
+function applyGameWidth() {
+  if (!win || win.isDestroyed() || windowMode !== 'game' || collapsed.game) return;
+  const b = win.getBounds();
+  const width = gameWidth();
+  if (b.width === width) return;
+  const wa = screen.getDisplayMatching(b).workArea;
+  const onRight = b.x + b.width / 2 > wa.x + wa.width / 2;
+  const x = onRight ? b.x + b.width - width : b.x;
+  win.setBounds({ ...b, x: Math.max(wa.x, Math.min(x, wa.x + wa.width - width)), width });
+}
+
 // Champ select and in-game use separate window sizes; each is remembered.
 function setWindowMode(mode) {
   if (!win || win.isDestroyed() || windowMode === mode) return;
   savedBounds[windowMode] = currentBounds();
   windowMode = mode;
+  if (mode !== 'game') panelWide = false;
   let b = savedBounds[mode];
   if (!b && mode === 'game') {
     const wa = screen.getPrimaryDisplay().workArea;
-    b = { width: 236, height: 176, x: wa.x + wa.width - 246, y: wa.y + Math.round(wa.height * 0.35) };
+    const width = gameWidth();
+    b = { width, height: 176, x: wa.x + wa.width - width - 10, y: wa.y + Math.round(wa.height * 0.35) };
+  } else if (b && mode === 'game') {
+    b = { ...b, width: gameWidth() }; // the size preset may have changed since
   }
   // In game the size is managed by the app (fixed width, height fits the
   // content), so the user cannot drag the edges; champ select stays resizable.
   win.setResizable(mode !== 'game');
   if (b) win.setBounds(b);
   applyCollapse();
+  updateHoldPoll();
+}
+
+// Hold key (default 왼쪽 Alt): while it is down the panel shows everything.
+// Polled every 50 ms only in game with the panel unfolded; reading the key
+// state is a single Windows API call (holdkey.js), so the cost is tiny and
+// the game's own input is untouched.
+const HOLD_MS = 50;
+let holdTimer = null;
+let holdDown = false;
+function updateHoldPoll() {
+  const want =
+    !!win && !win.isDestroyed() && windowMode === 'game' && !collapsed.game &&
+    settings.get().holdKey !== 'off' && holdkey.available();
+  if (want && !holdTimer) {
+    holdTimer = setInterval(() => {
+      const down = holdkey.isDown(settings.get().holdKey);
+      if (down !== holdDown) {
+        holdDown = down;
+        send('hold', down);
+      }
+    }, HOLD_MS);
+  } else if (!want && holdTimer) {
+    clearInterval(holdTimer);
+    holdTimer = null;
+  }
+  if (!want && holdDown) {
+    holdDown = false;
+    send('hold', false);
+  }
 }
 
 function createWindow() {
@@ -149,6 +225,7 @@ function createWindow() {
   // a (re)loaded page has no state yet: allow the next identical payload through
   win.webContents.on('did-finish-load', () => {
     lastStateJson = '';
+    lowerProcessPriority(); // the renderer process exists now
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
@@ -182,7 +259,7 @@ function send(channel, payload) {
 }
 
 async function refreshCreds() {
-  const c = getCredentials();
+  const c = await getCredentials();
   if (!c) {
     creds = null;
     return false;
@@ -223,14 +300,28 @@ async function loadChampionNames() {
 
 // Self-scheduling loop: the next poll starts only after this one finishes,
 // at a rate that depends on the current phase.
+let pollRunning = false;
 async function pollLoop() {
+  if (pollRunning) return;
+  pollRunning = true;
+  pollTimer = null;
   let next = POLL_MS_SLOW;
   try {
     next = await poll();
   } catch (e) {
     /* keep looping */
   }
-  pollTimer = setTimeout(pollLoop, next || POLL_MS_SLOW);
+  pollRunning = false;
+  if (!pollTimer) pollTimer = setTimeout(pollLoop, next || POLL_MS_SLOW);
+}
+
+// Run the next poll now (e.g. the in-game panel was unfolded) instead of
+// waiting for the timer; a poll already in flight simply reschedules.
+function pollSoon() {
+  if (pollRunning) return;
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = null;
+  pollLoop();
 }
 
 async function getPhase() {
@@ -250,7 +341,14 @@ async function getPhase() {
 
 // Returns the delay (ms) until the next poll.
 async function poll() {
-  const phase = await getPhase();
+  // While a game runs and the live API answers, the client phase is only
+  // re-checked every PHASE_CHECK_MS_GAME (it changes once, at the game end).
+  const inLiveGame = liveGame && LIVE_PHASES.has(lastPhase) && Date.now() - lastPhaseAt < PHASE_CHECK_MS_GAME;
+  const phase = inLiveGame ? lastPhase : await getPhase();
+  if (!inLiveGame) {
+    lastPhase = phase;
+    lastPhaseAt = Date.now();
+  }
   if (phase !== 'ChampSelect') resetChampSelect();
   if (phase == null) {
     lcuws.close();
@@ -264,8 +362,15 @@ async function poll() {
   lcuws.connect(creds, onWsSession); // no-op while connected
 
   if (LIVE_PHASES.has(phase)) {
+    // Folded to the dot: nothing to show, so do not query the game at all.
+    if (liveGame && windowMode === 'game' && collapsed.game) {
+      liveGame.key = ''; // repaint with fresh values when unfolded
+      lastPhaseAt = 0; // keep checking the phase so the game end is noticed
+      return POLL_MS_FOLDED;
+    }
     const game = await buildGameState();
     if (game === null) {
+      lastPhaseAt = 0;
       setWindowVisible(false); // loading screen: live API not up yet
     } else {
       setWindowMode('game');
@@ -275,6 +380,8 @@ async function poll() {
     return POLL_MS_SLOW;
   }
   liveGame = null;
+  lastItemIds = [];
+  lastItemsAt = 0;
   gameMods = normalizeMods(DEFAULT_MODS); // augments are per game
   setWindowMode('pick');
 
@@ -348,6 +455,8 @@ function resetChampSelect() {
   autoMsg = '';
   if (swapRetryTimer) clearTimeout(swapRetryTimer);
   swapRetryTimer = null;
+  swapRetries = 0;
+  swapRetryFor = 0;
 }
 
 function favRank(id) {
@@ -377,21 +486,30 @@ async function autoSwap(sess) {
   if (!settings.get().autoSwap || swapInFlight) return;
   const target = pickSwapTarget(sess);
   if (!target) return;
+  if (target !== swapRetryFor) {
+    swapRetryFor = target;
+    swapRetries = 0;
+  }
+  if (swapRetries >= SWAP_RETRY_MAX) return; // gave up on this one; a new target resets
   swapInFlight = true;
   lastSwapTry = Date.now();
   autoTarget = target; // so the resulting change is not seen as a manual one
   try {
     await request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + target);
     autoMsg = '자동 교체: ' + (championNames[target] || '#' + target);
+    swapRetries = 0;
   } catch (e) {
-    // e.g. bench swap still locked or someone else took it: retry shortly
+    // e.g. bench swap still locked or someone else took it: retry shortly,
+    // backing off so a stuck swap does not hammer the client.
     autoTarget = 0;
-    autoMsg = '자동 교체 재시도 중…';
-    if (!swapRetryTimer) {
+    swapRetries++;
+    autoMsg = swapRetries >= SWAP_RETRY_MAX ? '자동 교체 실패' : '자동 교체 재시도 중…';
+    if (!swapRetryTimer && swapRetries < SWAP_RETRY_MAX) {
+      const delay = Math.min(2000, 250 * 2 ** Math.max(0, swapRetries - 1));
       swapRetryTimer = setTimeout(() => {
         swapRetryTimer = null;
         if (lastSess) autoSwap(lastSess);
-      }, 250);
+      }, delay);
     }
   } finally {
     swapInFlight = false;
@@ -454,16 +572,30 @@ function resolveMyChampionId(activePlayer, players) {
   return 0;
 }
 
-// Item id -> skill-specific haste, parsed once from the client's item data.
-let itemEffects = null;
-async function getItemEffects() {
-  if (itemEffects) return itemEffects;
+// Parsed once from the client's item data (a few MB):
+//   effects: item id -> skill-specific haste (owned items)
+//   catalog: buyable haste items for the build advice
+//   names:   item id -> name
+// A failed fetch is retried after ITEM_RETRY_MS, not on every 2 s poll.
+const ITEM_RETRY_MS = 30 * 1000;
+let itemData = null;
+let itemDataFailedAt = 0;
+const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map() };
+async function getItemData() {
+  if (itemData) return itemData;
+  if (Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
   try {
-    itemEffects = itemhaste.parseItemEffects(await request(creds, 'GET', '/lol-game-data/assets/v1/items.json'));
+    const items = await request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 });
+    itemData = {
+      effects: itemhaste.parseItemEffects(items),
+      catalog: itemhaste.parseItemCatalog(items),
+      names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
+    };
   } catch (e) {
-    return new Map(); // retry next poll
+    itemDataFailedAt = Date.now();
+    return EMPTY_ITEM_DATA;
   }
-  return itemEffects;
+  return itemData;
 }
 
 // My current item ids; falls back to the (heavier) playerlist.
@@ -502,18 +634,40 @@ async function buildGameState() {
     // Skill traits from Riot's spell tags in game data: immobilizing (제국의
     // 명령), dash (돌진 augment), not affected by haste. Until they arrive (or
     // if they cannot be fetched) immobilizing skills are guessed from text.
+    // Resets / delayed-start / spinning skills from the client's skill text (this patch).
+    const mech = mechanics.extractMechanics(champion);
     const game = {
       championId,
       champion,
       key: '',
-      traits: { immobileKeys: itemhaste.guessImmobileKeys(champion), dashKeys: [], noHasteKeys: [] },
+      traits: {
+        immobileKeys: itemhaste.guessImmobileKeys(champion),
+        dashKeys: [],
+        noHasteKeys: [],
+        spinKeys: mech.spinKeys.slice(),
+      },
       traitsExact: false,
+      mech,
+      delays: {}, // delayed skills' active time per rank, once the bin arrives
+      castTimes: {}, // cast time (선딜) per skill, once the bin arrives
     };
     liveGame = game;
     itemhaste
       .fetchSpellTraits(champion.alias)
-      .then((traits) => {
-        game.traits = traits;
+      .then((t) => {
+        game.traits = {
+          immobileKeys: t.immobileKeys,
+          dashKeys: t.dashKeys,
+          noHasteKeys: t.noHasteKeys,
+          // tagged spinning skills, plus those the skill text calls 회전
+          spinKeys: ['Q', 'W', 'E', 'R'].filter(
+            (k) => (t.spinKeys || []).includes(k) || game.mech.spinKeys.includes(k)
+          ),
+        };
+        game.castTimes = t.castTimes || {};
+        game.delays = Object.fromEntries(
+          Object.entries(t.delays || {}).filter(([k]) => game.mech.delayedKeys.includes(k))
+        );
         game.traitsExact = true;
         game.key = ''; // recompute on the next poll
       })
@@ -523,26 +677,49 @@ async function buildGameState() {
 
   const haste = activePlayer.championStats.abilityHaste || 0;
   const ab = activePlayer.abilities || {};
-  let itemIds = [];
-  try {
-    itemIds = await getMyItemIds(activePlayer);
-  } catch (e) {
-    /* keep going without item haste */
+  let itemIds = lastItemIds;
+  if (Date.now() - lastItemsAt >= ITEMS_MS_GAME) {
+    try {
+      itemIds = await getMyItemIds(activePlayer);
+      lastItemIds = itemIds;
+      lastItemsAt = Date.now();
+    } catch (e) {
+      /* keep going with the last known items */
+    }
   }
+  const data = await getItemData();
   const items = {
-    ...itemhaste.sumItemHaste(itemIds, await getItemEffects()),
+    ...itemhaste.sumItemHaste(itemIds, data.effects),
     ...liveGame.traits,
+    delays: liveGame.delays,
+    castTimes: liveGame.castTimes,
   };
+  const target = settings.get().targetPairs[championId] || null;
   const key = [
     haste,
+    target,
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
+    JSON.stringify(settings.get().overlay),
+    settings.get().holdKey,
+    data.catalog.length, // advice refreshes once the item catalog has loaded
   ].join('|');
   if (key === liveGame.key) return 'unchanged';
   liveGame.key = key;
 
   const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods, items);
+  // Cheap (a few hundred formula evaluations) and only run when the key changed.
+  const advice = adviseBuild({
+    champion,
+    abilities: activePlayer.abilities,
+    haste,
+    mods: gameMods,
+    items,
+    catalog: data.catalog,
+    ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
+    target,
+  });
   return {
     status: 'in-game',
     port: creds.port,
@@ -551,10 +728,19 @@ async function buildGameState() {
     abilityHaste: Math.round(haste * 10) / 10,
     reduction,
     rows,
-    pairs: computePairs(rows, haste, gameMods),
+    pairs: orderPairs(computePairs(rows, haste, gameMods), target),
+    targetPair: target,
     mods: gameMods,
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
+    advice,
+    overlay: settings.get().overlay,
+    hold: {
+      key: settings.get().holdKey,
+      label: holdkey.label(settings.get().holdKey),
+      available: holdkey.available(),
+    },
+    mech: { ...liveGame.mech, spinKeys: liveGame.traits.spinKeys, delays: liveGame.delays, castTimes: liveGame.castTimes },
   };
 }
 
@@ -616,6 +802,10 @@ function buildState(sess) {
 
 ipcMain.handle('swap', async (_e, championId) => {
   if (!creds) return { ok: false, error: '클라이언트 연결 없음' };
+  // The id goes into the LCU URL path: accept a plain positive integer only.
+  if (!Number.isInteger(championId) || championId <= 0 || championId > 100000) {
+    return { ok: false, error: '잘못된 챔피언' };
+  }
   try {
     await request(
       creds,
@@ -647,11 +837,23 @@ ipcMain.handle('get-settings', async () => {
     port: creds ? creds.port : 0,
     champions,
     spells: creds ? await getSpellList() : [],
+    holdKeys: settings.HOLD_KEYS,
+    holdAvailable: holdkey.available(),
   };
 });
 
-ipcMain.handle('set-settings', (_e, patch) => {
+ipcMain.handle('set-settings', async (_e, patch) => {
   const next = settings.update(patch || {});
+  if (patch && 'holdKey' in patch) updateHoldPoll();
+  if (patch && ('overlay' in patch || 'holdKey' in patch)) {
+    // new size: widen / narrow the in-game window
+    applyGameWidth();
+    if (liveGame) {
+      liveGame.key = '';
+      const game = await buildGameState();
+      if (game && game !== 'unchanged') send('state', game);
+    }
+  }
   // spell settings changed: apply again in the current champ select
   if (patch && 'championSpells' in patch) spellsAppliedFor = 0;
   if (lastSess) onChampSelectSession(lastSess); // e.g. a new favorite already on the bench
@@ -668,7 +870,44 @@ ipcMain.handle('set-mods', async (_e, patch) => {
   return gameMods;
 });
 
+// Goal pair for the current champion ("Q+W"), or null for the easiest pair.
+// Kept per champion in settings, so the next game with it starts the same.
+ipcMain.handle('set-target', async (_e, pair) => {
+  if (!liveGame) return null;
+  const t = pair == null ? null : normalizeTarget(pair);
+  if (pair != null && !t) return null;
+  const all = { ...settings.get().targetPairs };
+  if (t) all[liveGame.championId] = t;
+  else delete all[liveGame.championId];
+  settings.update({ targetPairs: all });
+  const game = await buildGameState();
+  if (game && game !== 'unchanged') send('state', game);
+  return t;
+});
+
+// In-game panel: move to a preset place on the screen it is on.
+ipcMain.on('overlay-pos', (_e, pos) => {
+  if (!win || win.isDestroyed() || windowMode !== 'game') return;
+  if (!['right', 'left', 'minimap'].includes(pos)) return;
+  const b = win.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  const right = wa.x + wa.width - b.width - 10;
+  const at = {
+    right: { x: right, y: wa.y + Math.round(wa.height * 0.35) },
+    left: { x: wa.x + 10, y: wa.y + Math.round(wa.height * 0.35) },
+    // just above the minimap (bottom right, about a quarter of the height)
+    minimap: { x: right, y: Math.max(wa.y, wa.y + wa.height - b.height - Math.round(wa.height * 0.3)) },
+  }[pos];
+  win.setBounds({ ...b, ...at });
+});
+
 // In-game panel asks for the height its content needs (unfolded only).
+// The renderer switched between the short and the full view.
+ipcMain.on('panel-wide', (_e, wide) => {
+  panelWide = wide === true;
+  applyGameWidth();
+});
+
 ipcMain.on('fit-height', (_e, h) => {
   if (!win || win.isDestroyed() || windowMode !== 'game' || collapsed.game) return;
   const maxH = screen.getDisplayMatching(win.getBounds()).workArea.height;
@@ -679,15 +918,20 @@ ipcMain.on('fit-height', (_e, h) => {
 
 // Fold / unfold the window (title bar stays). height: title bar height in px.
 ipcMain.on('toggle-collapse', (_e, height) => {
-  if (height > 20 && height < 80) titleHeight = Math.round(height);
+  if (Number.isFinite(height) && height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
+  if (collapsed[windowMode]) panelWide = false;
   applyCollapse();
+  updateHoldPoll();
+  applyGameWidth();
+  if (windowMode === 'game' && !collapsed.game) pollSoon();
 });
 
 // Folded: the renderer reports where the small dot is; the window is clipped
 // to that rectangle so the rest is invisible and clicks pass through.
 ipcMain.on('collapse-shape', (_e, r) => {
   if (!win || win.isDestroyed() || !collapsed[windowMode] || !r) return;
+  if (![r.x, r.y, r.width, r.height].every(Number.isFinite)) return;
   const rect = {
     x: Math.max(0, Math.round(r.x)),
     y: Math.max(0, Math.round(r.y)),
@@ -699,7 +943,32 @@ ipcMain.on('collapse-shape', (_e, r) => {
 
 ipcMain.on('close-app', () => app.quit());
 
+app.on('second-instance', () => {
+  if (win && !win.isDestroyed()) win.showInactive();
+});
+
+// The overlay should never compete with the game for CPU: every process of
+// the app (main, renderer, network service...) runs at below-normal priority.
+function lowerProcessPriority() {
+  const os = require('os');
+  const low = os.constants.priority.PRIORITY_BELOW_NORMAL;
+  let metrics = [];
+  try {
+    metrics = app.getAppMetrics();
+  } catch (e) {
+    metrics = [{ pid: process.pid }];
+  }
+  for (const m of metrics) {
+    try {
+      os.setPriority(m.pid, low);
+    } catch (e) {
+      /* process gone or not allowed: ignore */
+    }
+  }
+}
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return; // quitting: the first copy keeps running
   settings.load(app.getPath('userData'));
   setupLcuNetwork();
   createWindow();

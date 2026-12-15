@@ -7,35 +7,60 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { execSync } = require('child_process');
+const { execFile } = require('child_process');
 
 const DEFAULT_LOCKFILE = 'C:\\Riot Games\\League of Legends\\lockfile';
+// The PowerShell process lookup costs ~0.5-1 s of CPU; while the client is
+// not running it is retried at most this often (the poll loop runs every 2 s).
+const SEARCH_INTERVAL_MS = 10 * 1000;
 
-function findLockfile() {
-  if (fs.existsSync(DEFAULT_LOCKFILE)) return DEFAULT_LOCKFILE;
+let knownLockfile = null; // last lockfile path that worked (install dir rarely moves)
+let lastSearch = 0;
+
+// Async on purpose: the old execSync blocked the Electron main process (and so
+// every window) for the whole PowerShell run.
+function findClientExe() {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "(Get-CimInstance Win32_Process -Filter \"Name='LeagueClientUx.exe'\").ExecutablePath",
+      ],
+      { encoding: 'utf8', timeout: 5000, windowsHide: true },
+      (err, stdout) => resolve(err ? '' : String(stdout || '').split(/\r?\n/)[0].trim())
+    );
+  });
+}
+
+async function findLockfile() {
+  for (const p of [knownLockfile, DEFAULT_LOCKFILE]) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  const now = Date.now();
+  if (now - lastSearch < SEARCH_INTERVAL_MS) return null;
+  lastSearch = now;
   // Fallback: locate LeagueClientUx.exe and derive the install dir from it.
-  try {
-    const out = execSync(
-      'powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter \\"Name=\'LeagueClientUx.exe\'\\").ExecutablePath"',
-      { encoding: 'utf8', timeout: 5000 }
-    ).trim();
-    if (out) {
-      const lf = path.join(path.dirname(out), 'lockfile');
-      if (fs.existsSync(lf)) return lf;
+  const exe = await findClientExe();
+  if (exe) {
+    const lf = path.join(path.dirname(exe), 'lockfile');
+    if (fs.existsSync(lf)) {
+      knownLockfile = lf;
+      return lf;
     }
-  } catch (e) {
-    /* client not running */
   }
   return null;
 }
 
 // Returns { port, password, auth } or null when the client is not running.
-function getCredentials() {
-  const lf = findLockfile();
+async function getCredentials() {
+  const lf = await findLockfile();
   if (!lf) return null;
   let raw;
   try {
-    raw = fs.readFileSync(lf, 'utf8');
+    raw = await fs.promises.readFile(lf, 'utf8');
   } catch (e) {
     return null;
   }
@@ -43,13 +68,17 @@ function getCredentials() {
   if (parts.length < 5) return null;
   const port = parseInt(parts[2], 10);
   const password = parts[3];
-  if (!port || !password) return null;
+  if (!(port > 0 && port < 65536) || !password) return null;
   return {
     port,
     password,
     auth: 'Basic ' + Buffer.from('riot:' + password).toString('base64'),
   };
 }
+
+// Reused TLS connections: without keep-alive every 1-2 s poll paid a fresh
+// TLS handshake against the client.
+const agent = new https.Agent({ keepAlive: true, maxSockets: 4, rejectUnauthorized: false });
 
 // Promise-based HTTPS request to the LCU. Self-signed cert is expected.
 // opts.timeout (ms): some endpoints (other players' match history) fetch from
@@ -73,10 +102,12 @@ function request(creds, method, apiPath, body, opts = {}) {
         method,
         headers,
         rejectUnauthorized: false,
+        agent,
         timeout: opts.timeout || 4000,
       },
       (res) => {
         let chunks = '';
+        res.setEncoding('utf8'); // keeps multi-byte (Korean) chars split across chunks intact
         res.on('data', (c) => (chunks += c));
         res.on('end', () => {
           if (res.statusCode >= 200 && res.statusCode < 300) {

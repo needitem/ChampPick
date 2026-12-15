@@ -450,46 +450,6 @@ body.in-game .title {
 body.in-game #content {
   padding: 4px 8px 6px;
 }
-.am-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 10.5px;
-}
-.am-table th {
-  padding: 1px 3px;
-  font-weight: 400;
-  font-size: 9.5px;
-  color: #7a8190;
-  text-align: left;
-}
-.am-table td {
-  padding: 1px 3px;
-  color: #c4cad4;
-  white-space: nowrap;
-}
-.am-table .num,
-.am-table th:nth-child(3),
-.am-table th:nth-child(4) {
-  text-align: right;
-}
-.am-table tr.top td {
-  color: #fff;
-  font-weight: 700;
-}
-.am-table tr.top td:first-child {
-  color: #f5d76e;
-}
-.am-table .short {
-  color: #e67e22;
-}
-.am-table .ok {
-  color: #2ecc71;
-}
-.am-note {
-  margin: 2px 3px 4px;
-  font-size: 9.5px;
-  color: #f5d76e;
-}
 .aug-row {
   display: flex;
   align-items: center;
@@ -530,12 +490,6 @@ body.in-game #content {
 .aug.on em {
   color: #10141c;
 }
-.am-table tr.top td.short {
-  color: #e67e22;
-}
-.am-table tr.top td.ok {
-  color: #2ecc71;
-}
 
 /* In game: only a thin drag strip with the fold button, and a more
    transparent panel. Text gets a shadow so it stays readable on the map. */
@@ -574,40 +528,11 @@ body.in-game #fold {
   color: #e6e6e6;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
-body.in-game .am-table th,
 body.in-game .aug-label {
   color: #b8bfcb;
 }
 
 /* Augment section header (fold toggle + what is on) */
-.aug-head {
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin-top: 2px;
-  padding: 2px 3px;
-  font-size: 10px;
-  font-family: inherit;
-  text-align: left;
-  color: #b8bfcb;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.aug-head:hover {
-  color: #fff;
-}
-.aug-sum {
-  overflow: hidden;
-  color: #f5d76e;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.aug-sum.none {
-  color: #7a8190;
-}
 
 /* Folded window = one small dot (the window is clipped to it by main). */
 body.collapsed #panel {
@@ -646,18 +571,11 @@ body.in-game #content {
   overflow: hidden;
 }
 /* In game text, 1px smaller */
-.am-table {
-  font-size: 9.5px;
-}
-.am-table th {
-  font-size: 8.5px;
-}
-.am-note,
+
 .aug-label {
   font-size: 8.5px;
 }
-.aug,
-.aug-head {
+.aug {
   font-size: 9px;
 }
 /* Augment buttons size to their (one-line) label */
@@ -665,4 +583,429 @@ body.in-game #content {
   flex: 1 1 auto;
   padding: 2px 4px;
   white-space: nowrap;
+}
+
+.empty.compact {
+  padding: 14px;
+}
+
+/* Build advice (folded by default to one line, so it never covers the map) */
+
+/* In game nothing animates: every animation frame of this transparent window
+   is rasterized on the CPU (hardware acceleration is off) and recomposited
+   over the game. */
+body.in-game *,
+body.collapsed * {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* ---- In-game card panel (cards-ui.js) ----
+   Text size follows the size preset (data-size on #content); card background
+   strength follows --card-op. Minimum text size is 12px. */
+body.in-game #panel {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+body.in-game #content {
+  --card-op: 0.8;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 2px 4px;
+  font-size: 13px;
+  text-shadow: none;
+}
+body.in-game #content[data-size='s'] {
+  font-size: 12px;
+}
+body.in-game #content[data-size='l'] {
+  font-size: 15px;
+}
+.card {
+  padding: 0.55em 0.75em;
+  color: #f1f3f6;
+  background: rgba(8, 11, 18, var(--card-op));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+}
+.c-label {
+  color: #c9d1dc;
+}
+.c-big {
+  font-size: 2.2em;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #f5d76e;
+}
+.c-big small {
+  margin-left: 0.35em;
+  font-size: 0.42em;
+  font-weight: 400;
+  color: #c9d1dc;
+}
+.goal.done .c-big {
+  color: #5fd38d;
+}
+.c-bar {
+  height: 6px;
+  margin: 0.4em 0;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+.c-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #f5d76e;
+}
+.goal.done .c-bar span {
+  background: #5fd38d;
+}
+.c-sub {
+  color: #fff;
+}
+.c-dim {
+  color: #9aa4b5;
+}
+.c-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.1em 0;
+}
+.c-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.c-after {
+  flex: none;
+  font-weight: 700;
+  color: #f5d76e;
+}
+.c-after.ok {
+  color: #5fd38d;
+}
+.c-aug .c-name {
+  color: #c9d1dc;
+}
+.c-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.c-edit {
+  -webkit-app-region: no-drag;
+  padding: 0.1em 0.6em;
+  font: inherit;
+  font-size: 0.9em;
+  color: #e6e6e6;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0.3em;
+}
+.chip {
+  padding: 0 0.55em;
+  border: 1px solid #4a5366;
+  border-radius: 999px;
+}
+.chip.on {
+  color: #111;
+  background: #f5d76e;
+  border-color: #f5d76e;
+}
+.editor .aug-row,
+.ed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0.2em 0;
+}
+.editor .aug,
+.editor .aug-label {
+  font-size: 12px;
+}
+.editor .aug-label {
+  min-width: 3.2em;
+  color: #b8bfcb;
+}
+.ed-val {
+  min-width: 3em;
+  text-align: center;
+}
+.ed-notes {
+  margin: 0.3em 0;
+  font-size: 12px;
+  color: #c9d1dc;
+}
+.ed-notes .warn {
+  color: #ffb4a8;
+}
+
+.c-pin {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid #f5d76e;
+  border-radius: 3px;
+  color: #f5d76e;
+  font-size: 0.85em;
+}
+.ed-target .aug {
+  min-width: 2.6em;
+}
+
+/* ---- Short view and roomier full view (3-level panel) ----
+   Short view: one number and the items to buy. Full view (hold key): the
+   cards with more space between and inside them. */
+body.in-game #content {
+  gap: 8px;
+  line-height: 1.45;
+}
+.mini {
+  padding: 0.9em 1.05em 0.75em;
+  color: #f1f3f6;
+  cursor: pointer;
+  background: rgba(8, 11, 18, var(--card-op));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+}
+.m-top {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.m-num {
+  font-size: 2.6em;
+  font-weight: 700;
+  line-height: 1;
+  color: #f5d76e;
+  font-variant-numeric: tabular-nums;
+}
+.mini.done .m-num {
+  color: #5fd38d;
+}
+.m-cap {
+  font-size: 0.9em;
+  line-height: 1.3;
+  color: #aab3c2;
+}
+.m-items {
+  margin-top: 0.75em;
+  padding-top: 0.6em;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.m-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding: 0.18em 0;
+  font-size: 1.05em;
+}
+.m-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.m-after {
+  flex: none;
+  font-weight: 700;
+  color: #f5d76e;
+  font-variant-numeric: tabular-nums;
+}
+.m-after.ok {
+  color: #5fd38d;
+}
+.m-none {
+  color: #8f99aa;
+}
+.m-hint {
+  margin-top: 0.6em;
+  font-size: 12px;
+  color: #6f7a8c;
+}
+.card {
+  padding: 0.85em 1em;
+  border-color: rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+}
+.c-label {
+  margin-bottom: 0.15em;
+  font-size: 0.88em;
+  color: #aab3c2;
+}
+.c-big {
+  font-variant-numeric: tabular-nums;
+}
+.c-bar {
+  height: 5px;
+  margin: 0.55em 0 0.45em;
+}
+.c-row {
+  padding: 0.2em 0;
+}
+.c-dim {
+  margin-top: 0.2em;
+  font-size: 0.92em;
+}
+.chips {
+  gap: 6px;
+  margin-top: 0.45em;
+}
+.editor .aug-row,
+.ed-row {
+  gap: 6px;
+  margin: 0.4em 0;
+}
+.ed-notes {
+  margin: 0.55em 0;
+  line-height: 1.5;
+}
+.c-close {
+  -webkit-app-region: no-drag;
+  align-self: flex-end;
+  padding: 0.25em 0.8em;
+  font: inherit;
+  font-size: 0.9em;
+  color: #c9d1dc;
+  cursor: pointer;
+  background: rgba(8, 11, 18, var(--card-op));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+#opt-holdkey {
+  margin: 2px 0 4px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: #e6e6e6;
+  background: #1c2230;
+  border: 1px solid #3c4250;
+  border-radius: 4px;
+}
+
+/* ---- Original ChampPick theme for the cards, and a one-line full view ----
+   Same palette as the champ-select panel: dark navy glass, #3c4250 borders,
+   #e6e6e6 text, gold (#c8aa6e) labels, yellow (#f5d76e) numbers, orange
+   (#e67e22) for what is still missing and green (#2ecc71) when done. The full
+   view gets a wider window from main.js, so no line wraps there. */
+body.in-game #content {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.card,
+.mini {
+  color: #e6e6e6;
+  background: rgba(16, 20, 28, var(--card-op));
+  border: 1px solid rgba(60, 66, 80, 0.6);
+  border-radius: 10px;
+}
+.c-label {
+  color: #c8aa6e;
+}
+.c-big small,
+.m-cap {
+  color: #b8bfcb;
+}
+.goal .c-big,
+.m-num {
+  color: #e67e22;
+}
+.goal.done .c-big,
+.mini.done .m-num,
+.c-after.ok,
+.m-after.ok {
+  color: #2ecc71;
+}
+.c-bar {
+  background: rgba(60, 66, 80, 0.6);
+}
+.c-bar span {
+  background: #e67e22;
+}
+.goal.done .c-bar span {
+  background: #2ecc71;
+}
+.c-sub {
+  color: #fff;
+}
+.c-dim,
+.m-none,
+.ed-notes {
+  color: #8a93a3;
+}
+.m-hint {
+  color: #7a8190;
+}
+.m-items {
+  border-top-color: #2a2f3a;
+}
+.c-after,
+.m-after {
+  color: #f5d76e;
+}
+.c-aug .c-name {
+  color: #b8bfcb;
+}
+.chip {
+  color: #8a93a3;
+  background: rgba(30, 35, 48, 0.55);
+  border: 1px solid #3c4250;
+  border-radius: 4px;
+}
+.chip.on {
+  color: #10141c;
+  background: rgba(245, 215, 110, 0.9);
+  border-color: #f5d76e;
+  text-shadow: none;
+}
+.c-edit,
+.c-close {
+  color: #e6e6e6;
+  background: rgba(30, 35, 48, 0.8);
+  border: 1px solid #3c4250;
+  border-radius: 4px;
+}
+.c-edit:hover,
+.c-close:hover {
+  border-color: #c8aa6e;
+}
+.c-pin {
+  border-radius: 4px;
+}
+.ed-notes .warn {
+  color: #e67e22;
+}
+
+/* Full view: every line stays on one line (the window is wide enough). */
+.card,
+.card .c-label,
+.card .c-sub,
+.card .c-dim,
+.card .c-row,
+.ed-notes,
+.ed-notes li,
+.c-close {
+  white-space: nowrap;
+}
+.card .c-name {
+  overflow: visible;
+  text-overflow: clip;
+}
+.chips,
+.editor .aug-row,
+.ed-row {
+  flex-wrap: nowrap;
+}
+.editor .aug {
+  flex: 0 0 auto;
 }

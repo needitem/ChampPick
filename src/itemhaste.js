@@ -1,6 +1,7 @@
 'use strict';
 
 const https = require('https');
+const { delaysFromBin, castTimesFromBin } = require('./mechanics');
 
 // Skill-specific haste from items, read from the client's own item data so
 // values follow the current patch. The live API's general ability haste does
@@ -41,6 +42,56 @@ function parseItemEffects(items) {
   return map;
 }
 
+// General ability haste listed in an item's stats block (e.g. "<attention>20</attention> 스킬 가속").
+// Both word orders are accepted; "기본 스킬 가속" / "궁극기 가속" are not general haste.
+// 확인 필요: exact stats markup of the Korean client may differ per patch.
+function generalHaste(description) {
+  const html = String(description || '');
+  const m = html.match(/<stats>([\s\S]*?)<\/stats>/i);
+  const text = plain(m ? m[1] : '');
+  const a = text.match(/(\d+)\s*스킬 가속(?!이)/);
+  if (a) return parseInt(a[1], 10);
+  const b = text.match(/(?<!기본 )(?<!궁극기 )스킬 가속\s*(\d+)/);
+  return b ? parseInt(b[1], 10) : 0;
+}
+
+function isBoots(it) {
+  return (it.categories || []).includes('Boots');
+}
+
+// Buyable items that add any haste the archmage math cares about, for the
+// build advice: { id, name, price, haste, ult, basic, immobile }.
+// Completed items only (no upgrade path), boots included; one entry per name.
+// 확인 필요: items.json has no map field, so ARAM availability is not checked.
+function parseItemCatalog(items) {
+  const byName = new Map();
+  for (const it of items || []) {
+    if (!it || !(it.id > 0) || !it.name) continue;
+    if (it.inStore === false || !(it.priceTotal > 0)) continue;
+    if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
+    if ((it.to || []).length && !isBoots(it)) continue;
+    const text = plain(it.description);
+    const eff = { haste: generalHaste(it.description) };
+    for (const [k, re] of Object.entries(PATTERNS)) {
+      const m = text.match(re);
+      if (m) eff[k] = parseInt(m[1], 10);
+    }
+    if (!eff.haste && !eff.ult && !eff.basic && !eff.immobile) continue;
+    const prev = byName.get(it.name);
+    if (prev && prev.id < it.id) continue;
+    byName.set(it.name, {
+      id: it.id,
+      name: it.name,
+      price: it.priceTotal,
+      haste: eff.haste || 0,
+      ult: eff.ult || 0,
+      basic: eff.basic || 0,
+      immobile: eff.immobile || 0,
+    });
+  }
+  return [...byName.values()];
+}
+
 // Sum over the items I own; the same item twice counts once (unique passive).
 function sumItemHaste(itemIds, effects) {
   const out = { ult: 0, basic: 0, immobile: 0, sources: [] };
@@ -53,6 +104,9 @@ function sumItemHaste(itemIds, effects) {
   return out;
 }
 
+// Upper bound for one CommunityDragon champion .bin.json (they are a few MB).
+const MAX_JSON_CHARS = 32 * 1024 * 1024;
+
 function getJson(url, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { timeout: timeoutMs }, (res) => {
@@ -61,7 +115,13 @@ function getJson(url, timeoutMs = 8000) {
         return reject(new Error('HTTP ' + res.statusCode));
       }
       let body = '';
-      res.on('data', (d) => (body += d));
+      let size = 0;
+      res.setEncoding('utf8');
+      res.on('data', (d) => {
+        size += d.length;
+        if (size > MAX_JSON_CHARS) return req.destroy(new Error('response too large'));
+        body += d;
+      });
       res.on('end', () => {
         try {
           resolve(JSON.parse(body));
@@ -85,13 +145,16 @@ const TRAIT_TAGS = {
   dash: ['Trait_PlayerSelectedDashDirection', 'Trait_PositiveEffect_Teleport'],
   noHaste: ['Trait_NotBenefitFromHaste'],
 };
+// Spinning skills (승리를 위한 회전): no confirmed tag name, so any Trait_ tag
+// that mentions Spin counts. Text ("회전") fills in where no tag is found.
+const SPIN_TAG = /"Trait_[A-Za-z_]*Spin[A-Za-z_]*"/i;
 
 // bin: characters/<alias>/<alias>.bin.json -> { immobileKeys, dashKeys, noHasteKeys }
 function traitsFromBin(bin, alias) {
   const rec = Object.values(bin || {}).find((v) => v && v.__type === 'CharacterRecord');
   const names = (rec && rec.spellNames) || [];
   const byPath = new Map(Object.entries(bin).map(([k, v]) => [k.toLowerCase(), v]));
-  const out = { immobileKeys: [], dashKeys: [], noHasteKeys: [] };
+  const out = { immobileKeys: [], dashKeys: [], noHasteKeys: [], spinKeys: [] };
   names.slice(0, 4).forEach((name, i) => {
     const spell = byPath.get(('characters/' + alias + '/spells/' + name).toLowerCase());
     const tags = spell && ((spell.mSpell && spell.mSpell.mSpellTags) || spell.mSpellTags);
@@ -100,6 +163,7 @@ function traitsFromBin(bin, alias) {
     if (TRAIT_TAGS.immobile.some((t) => json.includes('"' + t + '"'))) out.immobileKeys.push(key);
     if (TRAIT_TAGS.dash.some((t) => json.includes('"' + t + '"'))) out.dashKeys.push(key);
     if (TRAIT_TAGS.noHaste.some((t) => json.includes('"' + t + '"'))) out.noHasteKeys.push(key);
+    if (SPIN_TAG.test(json)) out.spinKeys.push(key);
   });
   return out;
 }
@@ -113,10 +177,15 @@ const binCache = new Map(); // alias -> Promise<traits>
 
 // alias: LCU champion json "alias" (e.g. "MonkeyKing"). Cached per session.
 function fetchSpellTraits(alias) {
-  const a = String(alias || '').toLowerCase();
+  const a = String(alias || '').toLowerCase().replace(/[^a-z0-9_]/g, ''); // alias goes into a URL path
   if (!a) return Promise.reject(new Error('no alias'));
   if (!binCache.has(a)) {
-    const p = getJson(BIN_URL + a + '/' + a + '.bin.json').then((bin) => traitsFromBin(bin, a));
+    // Only the derived traits are kept; the multi-MB bin itself is dropped.
+    const p = getJson(BIN_URL + a + '/' + a + '.bin.json').then((bin) => ({
+      ...traitsFromBin(bin, a),
+      delays: delaysFromBin(bin, a, ['Q', 'W', 'E', 'R']),
+      castTimes: castTimesFromBin(bin, a),
+    }));
     p.catch(() => binCache.delete(a)); // allow a retry later
     binCache.set(a, p);
   }
@@ -137,6 +206,8 @@ function guessImmobileKeys(champion) {
 
 module.exports = {
   parseItemEffects,
+  parseItemCatalog,
+  generalHaste,
   sumItemHaste,
   guessImmobileKeys,
   fetchImmobileKeys,

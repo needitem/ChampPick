@@ -1,0 +1,246 @@
+'use strict';
+
+// In-game card panel (대마법사). Three cards, most important first:
+//   1. 목표     one big number: haste still missing for endless cooldowns
+//   2. 다음 구매 the item / augment that shrinks that number most
+//   3. 내 증강   augments switched on, with an 편집 button
+// The editor (augment buttons, champion notes, size / opacity / position)
+// stays closed unless asked for, so the panel covers as little as possible.
+// Loaded after renderer.js, mods-ui.js and advice-ui.js; shares their globals.
+
+const SIZES = [
+  ['s', '작게'],
+  ['m', '보통'],
+  ['l', '크게'],
+];
+const POSITIONS = [
+  ['right', '오른쪽'],
+  ['left', '왼쪽'],
+  ['minimap', '미니맵 위'],
+];
+
+// Three levels: folded dot (renderer.js), the short view (left haste and the
+// items to buy), and everything (while the hold key is down, or pinned by a
+// click / the editor being open).
+let holdActive = false;
+let detailPinned = false;
+let cardEditOpen = false; // starts closed each time, so the short view is the default
+
+// "Q 2번, W 1번 더 찍기" / "스킬 레벨 완성"
+function levelTodo(s, p) {
+  const parts = [];
+  for (const [key, target] of [[p.keyA, p.best.levelA], [p.keyB, p.best.levelB]]) {
+    const more = target - levelOf(s, key);
+    if (more > 0) parts.push(key + ' ' + more + '번');
+  }
+  return parts.length ? parts.join(', ') + ' 더 찍기' : '스킬 레벨 완성';
+}
+
+function shortOf(s, p) {
+  return Math.max(0, Math.ceil(p.best.required - (s.abilityHaste || 0)));
+}
+
+function goalCard(s) {
+  const pairs = s.pairs || [];
+  if (!pairs.length) {
+    return '<section class="card"><div class="c-label">무한쿨 조합 없음</div></section>';
+  }
+  const p = pairs[0];
+  const short = shortOf(s, p);
+  const name = p.keyA + '·' + p.keyB;
+  const html = ['<section class="card goal' + (short ? '' : ' done') + '">'];
+  html.push(
+    '<div class="c-label">' + esc(name) + (short ? ' 무한쿨까지' : ' 무한쿨') +
+      (p.target ? '<span class="c-pin">고정</span>' : '') + '</div>'
+  );
+  html.push(
+    short
+      ? '<div class="c-big">' + esc(short) + '<small>가속 부족</small></div>'
+      : '<div class="c-big">가능<small>지금 가속 ' + esc(Math.round(s.abilityHaste || 0)) + '</small></div>'
+  );
+  html.push('<div class="c-bar"><span></span></div>');
+  html.push('<div class="c-sub">' + esc(levelTodo(s, p)) + '</div>');
+  const next = pairs[1];
+  if (next) {
+    // with a fixed goal that is not the easiest, pairs[1] is the easiest pair
+    const what = p.target && next.best.required < p.best.required ? '가장 쉬운 조합 ' : '다른 조합 ';
+    html.push('<div class="c-dim">' + what + esc(next.keyA + '·' + next.keyB) + ' ' + (shortOf(s, next) ? '부족 ' + esc(shortOf(s, next)) : '가능') + '</div>');
+  }
+  html.push('</section>');
+  return html.join('');
+}
+
+function nextCard(s) {
+  const a = s.advice;
+  if (!a || !a.base || a.base.shortfall === 0) return ''; // nothing to buy: card hidden
+  const html = ['<section class="card"><div class="c-label">다음 구매</div>'];
+  const items = (a.items || []).slice(0, 2);
+  if (!items.length) html.push('<div class="c-dim">도움 되는 아이템 없음</div>');
+  for (const x of items) {
+    html.push(
+      '<div class="c-row"><span class="c-name">' + esc(x.name) + '</span>' +
+        '<span class="c-after' + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '가능') + '</span></div>'
+    );
+  }
+  const aug = (a.augments || [])[0];
+  if (aug) {
+    html.push(
+      '<div class="c-row c-aug"><span class="c-name">증강 ' + esc(aug.name) + '</span>' +
+        '<span class="c-after' + (aug.shortfall ? '' : ' ok') + '">→ ' + (aug.shortfall ? esc(aug.shortfall) : '가능') + '</span></div>'
+    );
+  }
+  html.push('</section>');
+  return html.join('');
+}
+
+function augCard(s) {
+  const summary = activeSummary(s.augmentList || [], s.mods || {});
+  const chips = summary ? summary.split(' · ').map((t) => '<span class="chip on">' + esc(t) + '</span>').join('') : '<span class="c-dim">없음</span>';
+  const warn = mechLines(s.mech).some((l) => l.cls === 'warn');
+  return (
+    '<section class="card aug-card"><div class="c-head"><span class="c-label">내 증강</span>' +
+      '<button class="c-edit" id="card-edit">' + (cardEditOpen ? '닫기' : '편집') + (warn ? ' !' : '') + '</button></div>' +
+      '<div class="chips">' + chips + '</div></section>'
+  );
+}
+
+function editorHtml(s) {
+  if (!cardEditOpen) return '';
+  const ov = s.overlay || {};
+  const html = ['<section class="card editor">', targetRowHtml(s), augRowsHtml(s)];
+  const lines = mechLines(s.mech);
+  if (lines.length) {
+    html.push('<div class="ed-notes">');
+    for (const l of lines) html.push('<div class="' + l.cls + '" title="' + esc(l.title || '') + '">' + esc(l.text) + '</div>');
+    html.push('</div>');
+  }
+  html.push('<div class="ed-row"><span class="aug-label">크기</span>');
+  for (const [id, label] of SIZES) {
+    html.push('<button class="aug' + ((ov.size || 'm') === id ? ' on' : '') + '" data-size="' + id + '">' + label + '</button>');
+  }
+  html.push('</div><div class="ed-row"><span class="aug-label">진하기</span>');
+  html.push('<button class="aug" data-op="-10">−</button><span class="ed-val">' + esc(ov.opacity || 80) + '%</span><button class="aug" data-op="10">+</button>');
+  html.push('</div><div class="ed-row"><span class="aug-label">위치</span>');
+  for (const [id, label] of POSITIONS) html.push('<button class="aug" data-pos="' + id + '">' + label + '</button>');
+  html.push('</div></section>');
+  return html.join('');
+}
+
+// 목표 조합: 자동 (easiest pair) or one fixed pair, kept per champion.
+function targetRowHtml(s) {
+  const pairs = (s.pairs || []).slice().sort((a, b) => keyOrder(a) - keyOrder(b));
+  if (!pairs.length) return '';
+  const cur = s.targetPair || '';
+  const html = ['<div class="ed-row ed-target"><span class="aug-label" title="고른 조합은 이 챔피언에 계속 적용">목표</span>'];
+  html.push('<button class="aug' + (cur ? '' : ' on') + '" data-target="">자동</button>');
+  for (const p of pairs) {
+    const k = p.keyA + '+' + p.keyB;
+    html.push('<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '">' + esc(p.keyA + '·' + p.keyB) + '</button>');
+  }
+  html.push('</div>');
+  return html.join('');
+}
+
+const PAIR_ORDER = ['Q+W', 'Q+E', 'Q+R', 'W+E', 'W+R', 'E+R'];
+function keyOrder(p) {
+  const i = PAIR_ORDER.indexOf(p.keyA + '+' + p.keyB);
+  return i < 0 ? 99 : i;
+}
+
+function holdHint(s) {
+  const h = s.hold || {};
+  return h.available && h.key !== 'off' && h.label ? h.label + ' 누르는 동안 전체 보기' : '눌러서 전체 보기';
+}
+
+// Short view: one big number and the items to buy, nothing else.
+function miniHtml(s) {
+  const pairs = s.pairs || [];
+  if (!pairs.length) {
+    return '<section class="mini" id="mini-open"><div class="m-cap">무한쿨 조합 없음</div><div class="m-hint">' + esc(holdHint(s)) + '</div></section>';
+  }
+  const p = pairs[0];
+  const short = shortOf(s, p);
+  const name = p.keyA + '·' + p.keyB + (p.target ? ' 고정' : '');
+  const html = ['<section class="mini' + (short ? '' : ' done') + '" id="mini-open">'];
+  html.push(
+    '<div class="m-top"><span class="m-num">' + (short ? esc(short) : '가능') + '</span>' +
+      '<span class="m-cap">' + esc(name) + '<br>' + (short ? '남은 가속' : '무한쿨') + '</span></div>'
+  );
+  if (short) {
+    const items = ((s.advice && s.advice.items) || []).slice(0, 2);
+    html.push('<div class="m-items">');
+    if (!items.length) html.push('<div class="m-item m-none">추천 아이템 없음</div>');
+    for (const x of items) {
+      html.push(
+        '<div class="m-item"><span class="m-name">' + esc(x.name) + '</span>' +
+          '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 가능') + '</span></div>'
+      );
+    }
+    html.push('</div>');
+  }
+  html.push('<div class="m-hint">' + esc(holdHint(s)) + '</div></section>');
+  return html.join('');
+}
+
+function cardsHtml(s) {
+  if (!(holdActive || detailPinned || cardEditOpen)) return miniHtml(s);
+  const pin = detailPinned && !holdActive
+    ? '<button class="c-close" id="detail-close">간단히 보기</button>'
+    : '';
+  return goalCard(s) + nextCard(s) + augCard(s) + editorHtml(s) + pin;
+}
+
+// After the markup is in place: values that CSP keeps out of inline styles.
+function applyCardStyle(s) {
+  const ov = s.overlay || {};
+  contentEl.dataset.size = ov.size || 'm';
+  if (contentEl.style && contentEl.style.setProperty) {
+    contentEl.style.setProperty('--card-op', String((ov.opacity || 80) / 100));
+  }
+  const bar = contentEl.querySelector && contentEl.querySelector('.c-bar span');
+  const p = (s.pairs || [])[0];
+  if (bar && p && p.best.required > 0) {
+    bar.style.width = Math.round(Math.min(1, (s.abilityHaste || 0) / p.best.required) * 100) + '%';
+  }
+}
+
+function bindCards(s) {
+  const mini = document.getElementById('mini-open');
+  if (mini) {
+    mini.onclick = () => {
+      detailPinned = true;
+      if (lastState) render(lastState);
+    };
+  }
+  const close = document.getElementById('detail-close');
+  if (close) {
+    close.onclick = () => {
+      detailPinned = false;
+      if (lastState) render(lastState);
+    };
+  }
+  const edit = document.getElementById('card-edit');
+  if (edit) {
+    edit.onclick = () => {
+      cardEditOpen = !cardEditOpen;
+      if (lastState) render(lastState);
+    };
+  }
+  const ov = s.overlay || {};
+  const q = (sel) => (contentEl.querySelectorAll ? contentEl.querySelectorAll(sel) : []);
+  q('[data-size]').forEach((b) => {
+    b.onclick = () => window.champpick.setSettings({ overlay: { ...ov, size: b.dataset.size } });
+  });
+  q('[data-op]').forEach((b) => {
+    b.onclick = () => {
+      const v = Math.max(40, Math.min(100, (ov.opacity || 80) + parseInt(b.dataset.op, 10)));
+      window.champpick.setSettings({ overlay: { ...ov, opacity: v } });
+    };
+  });
+  q('[data-target]').forEach((b) => {
+    b.onclick = () => window.champpick.setTargetPair(b.dataset.target || null);
+  });
+  q('[data-pos]').forEach((b) => {
+    b.onclick = () => window.champpick.setOverlayPos(b.dataset.pos);
+  });
+}

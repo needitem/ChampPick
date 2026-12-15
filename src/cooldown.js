@@ -36,6 +36,9 @@ const AUGMENTS = [
   { id: 'ultimateAwakening', label: '궁극의 각성 (궁극기 가속 +30)', short: '궁극의 각성', key: 'R', haste: 30, group: 'ult' },
   { id: 'dashing', label: '돌진 (돌진·점멸 스킬 가속 +175)', short: '돌진', target: 'dash', haste: 175, group: 'etc' },
   { id: 'purist', label: '순수주의자 - 마법사 (쿨타임 10%p 추가 감소)', short: '순수주의자', cdr: 0.1, group: 'etc' },
+  // Spin to Win: "Your spinning abilities ... benefit from 30 ability haste"
+  // (arammayhem.com, patch 26.24; 확인 필요 after a patch).
+  { id: 'spinToWin', label: '승리를 위한 회전 (회전 스킬 가속 +30)', short: '회전', target: 'spin', haste: 30, group: 'etc' },
 ];
 const ARCHMAGE_REFUND = 0.3; // 대마법사: 30% of the cast skill's base cooldown
 
@@ -61,13 +64,19 @@ function normalizeMods(m) {
 }
 
 // Haste added on top of the general ability haste for one skill.
-// items (optional): { ult, basic, immobile, immobileKeys, dashKeys }
+// items (optional): { ult, basic, immobile, immobileKeys, dashKeys, spinKeys }
 function extraHaste(key, mods, items) {
   const dashKeys = (items && items.dashKeys) || [];
+  const spinKeys = (items && items.spinKeys) || [];
   let h = 0;
   for (const a of AUGMENTS) {
     if (!mods[a.id] || !a.haste) continue;
-    if (a.key === key || (a.target === 'dash' && dashKeys.includes(key))) h += a.haste;
+    if (
+      a.key === key ||
+      (a.target === 'dash' && dashKeys.includes(key)) ||
+      (a.target === 'spin' && spinKeys.includes(key))
+    )
+      h += a.haste;
   }
   h += (mods.pursuit && mods.pursuit[key]) || 0;
   if (items) {
@@ -85,6 +94,12 @@ function extraCdr(mods) {
 function cooldownFactor(haste, cdr) {
   const h = Number.isFinite(haste) && haste > 0 ? haste : 0;
   return Math.max(0, 100 / (100 + h) - (cdr || 0));
+}
+
+// Cast times may come as one number for every rank or as a per-rank list.
+function castList(v) {
+  if (Array.isArray(v)) return v.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  return Number.isFinite(v) && v > 0 ? [v] : [];
 }
 
 function rankValue(arr, rankIndex) {
@@ -130,6 +145,11 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
     const extra = noHaste ? 0 : extraHaste(key, mods, items);
     const haste = noHaste ? 0 : (abilityHaste || 0) + extra;
     const cd = spell ? spellCooldown(spell, level, haste, cdr) : { base: 0, actual: 0, isAmmo: false, maxAmmo: 0 };
+    // Seconds the skill stays active before its cooldown starts (spin, channel,
+    // recast window), per rank; empty when the skill has no such delay.
+    const delays = (items && items.delays && items.delays[key]) || [];
+    // Cast time (선딜) in seconds, per rank or one value; 0 when unknown.
+    const castTimes = castList(items && items.castTimes && items.castTimes[key]);
     return {
       key,
       level,
@@ -139,6 +159,10 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
       extraHaste: extra,
       noHaste,
       haste: round2(haste),
+      delays,
+      delay: rankValue(delays, Math.max(0, level - 1)),
+      castTimes,
+      castTime: rankValue(castTimes, Math.max(0, level - 1)),
       ...cd,
     };
   });
@@ -148,22 +172,34 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
 // Archmage-style mutual reset: casting A refunds p * base(A) seconds of B's
 // cooldown and vice versa. Returns the minimum GENERAL ability haste needed,
 // given each skill's extra haste and the additive cdr.
-//   cd(B) = B * (100 / (100 + AH + eB) - c) <= p * A
-//   => AH >= 100 / (p * A / B + c) - 100 - eB
+//   cd(B) = B * (100 / (100 + AH + eB) - c) <= p * A - dB
+//   => AH >= 100 / ((p * A - dB) / B + c) - 100 - eB
+// dB: seconds B stays active before its cooldown starts (spinning skills,
+// channels): that time is lost from the window the refund has to cover.
+// tA: A's cast time (선딜). B's cooldown keeps running while A is being cast,
+// so it adds to the window:  cd(B) <= p * A + tA - dB.
+// Unknown cast/recovery times count as 0, which never makes a pair look
+// easier than it is.
 // A skill that ignores haste either always qualifies or never does.
 function requiredHaste(a, b, opts = {}) {
   const p = opts.refund != null ? opts.refund : 0.3;
   const c = opts.cdr != null ? opts.cdr : opts.purist ? 0.1 : 0;
   const ea = opts.extraA || 0;
   const eb = opts.extraB || 0;
+  const da = opts.delayA || 0;
+  const db = opts.delayB || 0;
+  const ta = Math.max(0, opts.castA || 0);
+  const tb = Math.max(0, opts.castB || 0);
   if (!(a > 0) || !(b > 0)) return null;
-  const need = (x, y, ey, yNoHaste) => {
-    if (yNoHaste) return y * Math.max(0, 1 - c) <= p * x + 1e-9 ? -Infinity : Infinity;
-    const k = (p * x) / y + c;
+  const need = (x, y, ey, yNoHaste, dy, tx) => {
+    const window = p * x + tx - dy;
+    if (yNoHaste) return y * Math.max(0, 1 - c) <= window + 1e-9 ? -Infinity : Infinity;
+    if (window <= 0) return Infinity;
+    const k = window / y + c;
     if (k <= 0) return Infinity;
     return k >= 1 ? -Infinity : 100 / k - 100 - ey; // k >= 1: reset even with 0 haste
   };
-  const req = Math.max(need(a, b, eb, opts.noHasteB), need(b, a, ea, opts.noHasteA));
+  const req = Math.max(need(a, b, eb, opts.noHasteB, db, ta), need(b, a, ea, opts.noHasteA, da, tb));
   if (!Number.isFinite(req)) return req > 0 ? null : 0;
   // epsilon guards float noise (e.g. 150.0000001 must stay 150)
   return Math.max(0, Math.ceil(req - 1e-9));
@@ -198,7 +234,13 @@ function computePairs(rows, abilityHaste, modsIn) {
         if (ia + 1 < minA) return;
         (b.ranks || []).forEach((cb, ib) => {
           if (ib + 1 < minB) return;
-          const req = requiredHaste(ca, cb, o);
+          const req = requiredHaste(ca, cb, {
+            ...o,
+            delayA: rankValue(a.delays, ia),
+            delayB: rankValue(b.delays, ib),
+            castA: rankValue(a.castTimes, ia),
+            castB: rankValue(b.castTimes, ib),
+          });
           if (req == null) return;
           const pts = ia + ib;
           if (!best || req < best.required || (req === best.required && pts < best.pts)) {
@@ -209,7 +251,15 @@ function computePairs(rows, abilityHaste, modsIn) {
       if (!best) continue;
 
       const learned = a.level > 0 && b.level > 0;
-      const cur = learned ? requiredHaste(a.base, b.base, o) : null;
+      const cur = learned
+        ? requiredHaste(a.base, b.base, {
+            ...o,
+            delayA: a.delay || 0,
+            delayB: b.delay || 0,
+            castA: a.castTime || 0,
+            castB: b.castTime || 0,
+          })
+        : null;
       pairs.push({
         keys: a.key + '+' + b.key,
         keyA: a.key,
@@ -223,8 +273,122 @@ function computePairs(rows, abilityHaste, modsIn) {
   return pairs;
 }
 
+// Least general haste still missing for the best archmage pair.
+// Returns { required, shortfall, keys } or null when no pair works.
+// Normalize a target pair to "Q+W" order; null when it is not two different
+// skills.
+function normalizeTarget(t) {
+  if (typeof t !== 'string') return null;
+  const m = /^([QWER])\+([QWER])$/.exec(t);
+  if (!m || m[1] === m[2]) return null;
+  return KEYS.indexOf(m[1]) < KEYS.indexOf(m[2]) ? m[1] + '+' + m[2] : m[2] + '+' + m[1];
+}
+
+// The pair the user fixed as the goal goes first (marked target: true); the
+// rest keep their easiest-first order. Unknown or impossible targets change
+// nothing, so the goal falls back to the easiest pair.
+function orderPairs(pairs, target) {
+  const t = normalizeTarget(target);
+  if (!t) return pairs;
+  const i = pairs.findIndex((p) => normalizeTarget(p.keyA + '+' + p.keyB) === t);
+  if (i < 0) return pairs;
+  return [{ ...pairs[i], target: true }, ...pairs.slice(0, i), ...pairs.slice(i + 1)];
+}
+
+function bestShortfall(champion, abilities, haste, mods, items, target) {
+  const { rows } = computeAll(champion, abilities, haste, mods, items);
+  const pairs = orderPairs(computePairs(rows, haste, mods), target);
+  if (!pairs.length) return null;
+  const p = pairs[0];
+  return {
+    required: p.best.required,
+    shortfall: Math.max(0, Math.ceil(p.best.required - (haste || 0))),
+    keys: p.keyA + '+' + p.keyB,
+  };
+}
+
+// Build advice: which augment not yet taken, and which item not yet owned,
+// brings the best archmage pair closest to an infinite loop.
+//   catalog:   itemhaste.parseItemCatalog() entries
+//   ownedNames: names of items already held (unique passives do not stack)
+// Each suggestion: { kind, id, name, shortfall (after), gain, price? }.
+// Sorted by remaining shortfall, then bigger gain, then cheaper item.
+// An augment counts as specific when its haste goes to one skill or one kind
+// of skill (key or target), not to every skill alike (cdr, general haste).
+function isSpecificAugment(a) {
+  return !!a.haste && !!(a.key || a.target);
+}
+
+function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, target, limit = 3 }) {
+  const mods = normalizeMods(modsIn);
+  const h = haste || 0;
+  const it = items || {};
+  const base = bestShortfall(champion, abilities, h, mods, it, target);
+  if (!base) return null;
+  const out = { base, augments: [], items: [] };
+  if (base.shortfall === 0) return out;
+
+  const rank = (a, b) => a.shortfall - b.shortfall || b.gain - a.gain || (a.price || 0) - (b.price || 0);
+
+  // Only skill-specific or situational haste is recommended (one skill, the
+  // ultimate, dash / spinning / immobilizing skills, basic skills). Haste that
+  // every skill gets the same way (순수주의자, general ability haste) is left out.
+  for (const a of AUGMENTS) {
+    if (mods[a.id] || !isSpecificAugment(a)) continue;
+    const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it, target);
+    if (!r) continue;
+    const gain = base.shortfall - r.shortfall;
+    if (gain > 0) out.augments.push({ kind: 'augment', id: a.id, name: a.label.replace(/\s*\(.*\)$/, ''), shortfall: r.shortfall, gain, keys: r.keys });
+  }
+
+  // 가속 추구: a quest on one chosen ability ("Hit enemy champions with your
+  // chosen ability ..." - arammayhem.com, patch 26.24), so it is specific
+  // haste. Offered for the best single key at the finished quest (+160,
+  // wiki value, 확인 필요), only while no key has the quest yet.
+  const pur = mods.pursuit || {};
+  if (!KEYS.some((k) => pur[k])) {
+    const top = PURSUIT_STEPS[PURSUIT_STEPS.length - 1];
+    let best = null;
+    for (const k of KEYS) {
+      const r = bestShortfall(champion, abilities, h, { ...mods, pursuit: { ...pur, [k]: top } }, it, target);
+      if (r && (!best || r.shortfall < best.r.shortfall)) best = { k, r };
+    }
+    if (best) {
+      const gain = base.shortfall - best.r.shortfall;
+      if (gain > 0)
+        out.augments.push({ kind: 'augment', id: 'pursuit', key: best.k, name: '가속 추구 (' + best.k + ' 퀘스트 완료)', shortfall: best.r.shortfall, gain, keys: best.r.keys });
+    }
+  }
+
+  const owned = new Set(ownedNames || []);
+  for (const c of catalog || []) {
+    if (owned.has(c.name)) continue;
+    if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0)) continue; // general haste only
+    const withItem = {
+      ...it,
+      ult: (it.ult || 0) + (c.ult || 0),
+      basic: (it.basic || 0) + (c.basic || 0),
+      immobile: (it.immobile || 0) + (c.immobile || 0),
+    };
+    // judged on its skill-specific haste alone: the general part is left out
+    const r = bestShortfall(champion, abilities, h, mods, withItem, target);
+    if (!r) continue;
+    const gain = base.shortfall - r.shortfall;
+    if (gain > 0) out.items.push({ kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys });
+  }
+
+  out.augments.sort(rank).splice(limit);
+  out.items.sort(rank).splice(limit);
+  return out;
+}
+
 module.exports = {
   AUGMENTS,
+  adviseBuild,
+  isSpecificAugment,
+  bestShortfall,
+  normalizeTarget,
+  orderPairs,
   PURSUIT_STEPS,
   DEFAULT_MODS,
   normalizeMods,

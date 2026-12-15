@@ -30,6 +30,9 @@ const RE_CONDITION = /처치|관여|적중|맞히|맞은|맞으면|명중|피해
 // Conditions the archmage loop cannot count on (kills, pick-ups, stacks,
 // blocking): such effects are shown but never calculated.
 const RE_KILL = /처치|관여|막아|흡수|회수|주우|획득|중첩|기본 공격/;
+// Something the skill itself always grants on cast, so gaining it is not an
+// extra condition (키아나 W 지형 조작 always gathers an element: LoL wiki V26.21).
+const RE_CAST_GAIN = /원소를\s*(?:획득|얻)/;
 // "If it hits": shown only (적중 조건), never counted: a miss gives nothing.
 const RE_HIT = /적중|맞히|맞은|맞으면|명중|피해를 입히|공격하면/;
 // "When Ryze casts another basic ability, Overload's cooldown resets":
@@ -72,6 +75,15 @@ function namedKeys(sentence, spells, self) {
   return out;
 }
 
+function spellName(spells, key) {
+  const sp = spells.find((x) => (x.spellKey || '').toUpperCase() === key);
+  return (sp && sp.name) || key;
+}
+
+function escapeRe(t) {
+  return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function trimText(t, max = 60) {
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
 }
@@ -102,7 +114,7 @@ function extractMechanics(champion) {
       else if ((m = sent.match(RE_PERCENT))) (type = 'percent'), (value = parseFloat(m[1]));
       else if ((m = sent.match(RE_SECONDS))) (type = 'seconds'), (value = parseFloat(m[1]));
       if (!type) continue;
-      const kill = RE_KILL.test(sent);
+      const kill = RE_KILL.test(sent.replace(RE_CAST_GAIN, ''));
       const hit = !kill && RE_HIT.test(sent);
       const pairs = []; // [from, target]
       let m2;
@@ -112,7 +124,16 @@ function extractMechanics(champion) {
         for (const k of pool) if (k !== src.key) pairs.push([k, src.key]);
       } else {
         let targets = namedKeys(sent, spells, src.key);
-        if (!targets.length) {
+        // "지형 조작으로 원소를 얻으면 재사용 대기시간이 초기화" written on Q: the named
+        // skill is the trigger, not the target, when none is written as "<이름>의 재사용".
+        const asTarget = (k) => {
+          const nm = spellName(spells, k);
+          return new RegExp(escapeRe(nm) + '\\s*(?:의\\s*)?(?:남은\\s*)?재사용').test(sent);
+        };
+        if (src.key !== 'P' && targets.length && !targets.some(asTarget) && /재사용 대기시간/.test(sent)) {
+          for (const k of targets) pairs.push([k, src.key]);
+          targets = [];
+        } else if (!targets.length) {
           let m3;
           if (src.key === 'P') targets = /기본 스킬/.test(sent) ? BASIC.slice() : [];
           else if ((m3 = sent.match(RE_ALL))) targets = m3[1] ? BASIC.slice() : KEYS.slice();

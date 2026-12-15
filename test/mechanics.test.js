@@ -87,3 +87,15 @@ test('kill-conditioned and passive cuts are shown but not calculated', () => {
   assert.ok(m.resets.filter((r) => r.from === 'P').every((r) => r.use === 'no'));
   assert.deepEqual(refundsFromResets(m.resets), { W: { Q: { seconds: 0, percent: 50, reset: false, hit: false } } });
 });
+
+test('a skill named as the trigger, not the target (키아나 W resets Q)', () => {
+  const { refundsFromResets } = require('../src/mechanics');
+  const q = (qd, wd) => extractMechanics({
+    spells: [sp('q', '익스탈의 칼날', qd), sp('w', '지형 조작', wd), sp('e', '대담함', 'x'), sp('r', '최고의 재능', 'x')],
+  });
+  const onQ = q('지형 조작으로 원소를 획득하면 재사용 대기시간이 초기화됩니다.', '돌진합니다.');
+  const onW = q('휘두릅니다.', '원소를 얻으면 익스탈의 칼날의 재사용 대기시간이 초기화됩니다.');
+  for (const m of [onQ, onW]) {
+    assert.deepEqual(refundsFromResets(m.resets), { W: { Q: { seconds: 0, percent: 0, reset: true, hit: false } } });
+  }
+});

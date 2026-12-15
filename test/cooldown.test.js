@@ -193,3 +193,24 @@ test('a cast that sets the partner cooldown low enough needs no haste for that d
   const big = requiredHaste(6, 18, { refund: 0.3, gainA: { setTo: 100 } });
   assert.equal(big, none);
 });
+
+test('with 순수주의자 attack-speed items count as haste (0.65 per 1%)', () => {
+  const ch = champ();
+  const catalog = [
+    { id: 2, name: '기본 가속템', price: 3000, haste: 0, ult: 0, basic: 25, immobile: 0, attackSpeed: 0 },
+    { id: 5, name: '공속템', price: 2600, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 40 },
+    { id: 6, name: '공속 신발', price: 1100, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 25 },
+  ];
+  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, ownedNames: [], limit: 5 };
+  // without 순수주의자 nothing changes: attack speed is not haste
+  const off = c.adviseBuild(args);
+  assert.equal(off.base.shortfall, 134);
+  assert.deepEqual(off.items.map((x) => x.name), ['기본 가속템']);
+  // with it: need 150, have 100; +40% AS = +26 haste, +25% AS = +16.25
+  const on = c.adviseBuild({ ...args, mods: { purist: true } });
+  assert.equal(on.base.shortfall, 50);
+  assert.deepEqual(on.items.map((x) => [x.name, x.shortfall]), [['공속템', 24], ['기본 가속템', 25], ['공속 신발', 34]]);
+  assert.equal(on.items[0].asHaste, 26);
+  assert.equal(on.items[1].asHaste, undefined);
+  assert.equal(c.PURIST_AS_RATE, 0.65);
+});

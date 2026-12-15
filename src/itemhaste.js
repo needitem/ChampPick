@@ -55,12 +55,27 @@ function generalHaste(description) {
   return b ? parseInt(b[1], 10) : 0;
 }
 
+// Bonus attack speed (percent) listed in an item's stats block
+// (e.g. "<attention>35%</attention> 공격 속도"). Both word orders are accepted.
+// Used only for 순수주의자, which turns bonus attack speed into ability haste.
+// 확인 필요: exact stats markup of the Korean client may differ per patch.
+function attackSpeed(description) {
+  const html = String(description || '');
+  const m = html.match(/<stats>([\s\S]*?)<\/stats>/i);
+  const text = plain(m ? m[1] : '');
+  const a = text.match(/(\d+(?:\.\d+)?)\s*%\s*공격 속도/);
+  if (a) return parseFloat(a[1]);
+  const b = text.match(/공격 속도\s*(\d+(?:\.\d+)?)\s*%/);
+  return b ? parseFloat(b[1]) : 0;
+}
+
 function isBoots(it) {
   return (it.categories || []).includes('Boots');
 }
 
 // Buyable items that add any haste the archmage math cares about, for the
-// build advice: { id, name, price, haste, ult, basic, immobile }.
+// build advice: { id, name, price, haste, ult, basic, immobile, attackSpeed }.
+// Attack-speed items are kept too: with 순수주의자 their attack speed is haste.
 // Completed items only (no upgrade path), boots included; one entry per name.
 // 확인 필요: items.json has no map field, so ARAM availability is not checked.
 function parseItemCatalog(items) {
@@ -71,12 +86,12 @@ function parseItemCatalog(items) {
     if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
     if ((it.to || []).length && !isBoots(it)) continue;
     const text = plain(it.description);
-    const eff = { haste: generalHaste(it.description) };
+    const eff = { haste: generalHaste(it.description), attackSpeed: attackSpeed(it.description) };
     for (const [k, re] of Object.entries(PATTERNS)) {
       const m = text.match(re);
       if (m) eff[k] = parseInt(m[1], 10);
     }
-    if (!eff.haste && !eff.ult && !eff.basic && !eff.immobile) continue;
+    if (!eff.haste && !eff.ult && !eff.basic && !eff.immobile && !eff.attackSpeed) continue;
     const prev = byName.get(it.name);
     if (prev && prev.id < it.id) continue;
     byName.set(it.name, {
@@ -87,6 +102,7 @@ function parseItemCatalog(items) {
       ult: eff.ult || 0,
       basic: eff.basic || 0,
       immobile: eff.immobile || 0,
+      attackSpeed: eff.attackSpeed || 0,
     });
   }
   return [...byName.values()];
@@ -208,6 +224,7 @@ module.exports = {
   parseItemEffects,
   parseItemCatalog,
   generalHaste,
+  attackSpeed,
   sumItemHaste,
   guessImmobileKeys,
   fetchImmobileKeys,

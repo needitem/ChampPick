@@ -42,3 +42,17 @@ test('traitsFromBin marks skills with a Spin trait tag', () => {
   };
   assert.deepEqual(ih.traitsFromBin(bin, 'foo').spinKeys, ['E']);
 });
+
+test('attackSpeed reads bonus attack speed from the stats block', () => {
+  assert.equal(ih.attackSpeed('<mainText><stats><attention>35%</attention> 공격 속도<br>공격력 40</stats></mainText>'), 35);
+  assert.equal(ih.attackSpeed('<mainText><stats>공격 속도 <attention>25%</attention></stats></mainText>'), 25);
+  assert.equal(ih.attackSpeed('<mainText><stats>주문력 80</stats><passive>공격 속도가 30% 증가</passive></mainText>'), 0);
+});
+
+test('parseItemCatalog keeps attack-speed items for 순수주의자', () => {
+  const cat = ih.parseItemCatalog([
+    { id: 3006, name: '광전사의 군화', priceTotal: 1100, to: [], categories: ['Boots'], description: '<stats><attention>25%</attention> 공격 속도</stats>' },
+    { id: 3031, name: '무한의 대검', priceTotal: 3450, to: [], description: '<stats>공격력 65</stats>' },
+  ]);
+  assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25]]);
+});

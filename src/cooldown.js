@@ -357,6 +357,11 @@ function isSpecificAugment(a) {
   return !!a.haste && !!(a.key || a.target);
 }
 
+// 순수주의자 - 마법사: "Convert all of your bonus attack speed into ability
+// haste at a rate of 0.65 ability haste per 1% bonus attack speed."
+// (arammayhem.com/augments/purist-caster, patch 26.24; 확인 필요 per patch)
+const PURIST_AS_RATE = 0.65;
+
 function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, target, limit = 3 }) {
   const mods = normalizeMods(modsIn);
   const h = haste || 0;
@@ -398,21 +403,32 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
     }
   }
 
+  // With 순수주의자 an item's bonus attack speed becomes ability haste, so
+  // attack-speed items join the list. The haste the game reports already holds
+  // what my own attack speed gives (확인 필요), so only the new item's part is
+  // added here. Without 순수주의자 nothing changes.
+  const asRate = mods.purist ? PURIST_AS_RATE : 0;
   const owned = new Set(ownedNames || []);
   for (const c of catalog || []) {
     if (owned.has(c.name)) continue;
-    if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0)) continue; // general haste only
+    const asHaste = asRate * (c.attackSpeed || 0);
+    if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0 || asHaste > 0)) continue; // general haste only
     const withItem = {
       ...it,
       ult: (it.ult || 0) + (c.ult || 0),
       basic: (it.basic || 0) + (c.basic || 0),
       immobile: (it.immobile || 0) + (c.immobile || 0),
     };
-    // judged on its skill-specific haste alone: the general part is left out
-    const r = bestShortfall(champion, abilities, h, mods, withItem, target);
+    // judged on its skill-specific haste (and, with 순수주의자, its attack
+    // speed turned into haste); the item's own general haste is left out
+    const r = bestShortfall(champion, abilities, h + asHaste, mods, withItem, target);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
-    if (gain > 0) out.items.push({ kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys });
+    if (gain > 0) {
+      const row = { kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys };
+      if (asHaste > 0) row.asHaste = Math.round(asHaste * 10) / 10;
+      out.items.push(row);
+    }
   }
 
   out.augments.sort(rank).splice(limit);
@@ -423,6 +439,7 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
 module.exports = {
   AUGMENTS,
   adviseBuild,
+  PURIST_AS_RATE,
   isSpecificAugment,
   bestShortfall,
   normalizeTarget,

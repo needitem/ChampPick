@@ -30,7 +30,7 @@ const RE_CONDITION = /처치|관여|적중|맞히|맞은|맞으면|명중|피해
 // Conditions the archmage loop cannot count on (kills, pick-ups, stacks,
 // blocking): such effects are shown but never calculated.
 const RE_KILL = /처치|관여|막아|흡수|회수|주우|획득|중첩|기본 공격/;
-// "If it hits": counted, as an assumption that the skill lands (적중 가정).
+// "If it hits": shown only (적중 조건), never counted: a miss gives nothing.
 const RE_HIT = /적중|맞히|맞은|맞으면|명중|피해를 입히|공격하면/;
 // "When Ryze casts another basic ability, Overload's cooldown resets":
 // the trigger is the OTHER skills, the target is this one.
@@ -131,7 +131,7 @@ function extractMechanics(champion) {
           type,
           value,
           conditional: RE_CONDITION.test(sent),
-          // counted in the calculation: yes (always), hit (assumes it lands), no
+          // counted in the calculation: yes only; hit and no are shown
           use: from === 'P' || kill || (type !== 'reset' && !(value > 0)) ? 'no' : hit ? 'hit' : 'yes',
           text: trimText(sent),
         });
@@ -210,7 +210,7 @@ function castTimesFromBin(bin, alias) {
 function refundsFromResets(resets) {
   const out = {};
   for (const r of resets || []) {
-    if (!r || (r.use !== 'yes' && r.use !== 'hit')) continue;
+    if (!r || r.use !== 'yes') continue;
     if (!KEYS.includes(r.from) || !KEYS.includes(r.target)) continue;
     const slot = ((out[r.from] = out[r.from] || {})[r.target] =
       out[r.from][r.target] || { seconds: 0, percent: 0, reset: false, hit: false });

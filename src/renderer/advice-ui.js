@@ -12,7 +12,7 @@ function afterText(x) {
 function resetText(r) {
   const what = r.type === 'reset' ? '초기화' : '쿨 ' + r.value + (r.type === 'percent' ? '%↓' : '초↓');
   const head = r.from === r.target ? r.target : r.from + '→' + r.target;
-  const use = r.use === 'yes' ? ' (반영됨)' : r.use === 'hit' ? ' (적중 가정, 반영됨)' : r.conditional ? ' (조건부, 미반영)' : ' (미반영)';
+  const use = r.use === 'yes' ? ' (반영됨)' : r.use === 'hit' ? ' (적중 조건, 미반영)' : r.conditional ? ' (조건부, 미반영)' : ' (미반영)';
   return head + ' ' + what + use;
 }
 

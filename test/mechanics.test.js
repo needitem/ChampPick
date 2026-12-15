@@ -77,6 +77,7 @@ test('cooldown cuts between skills: named, other basics, every skill, other cast
   });
   assert.deepEqual(ezreal.resets.map((r) => r.target), ['Q', 'W', 'E', 'R']);
   assert.ok(ezreal.resets.every((r) => r.use === 'hit' && r.value === 1.5));
+  assert.deepEqual(refundsFromResets(ezreal.resets), {}); // hit-only cuts are shown, not counted
 });
 
 test('kill-conditioned and passive cuts are shown but not calculated', () => {

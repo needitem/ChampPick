@@ -93,7 +93,8 @@ function knownEffects(champion) {
   if (!c) return null;
   const resets = c.effects.map((e) => {
     const counted =
-      e.trigger === 'cast' && KEYS.includes(e.from) && KEYS.includes(e.target) && (e.type === 'reset' || e.value > 0);
+      // 'target': a unit-targeted skill that cannot miss, so its on-hit cut is counted
+      (e.trigger === 'cast' || e.trigger === 'target') && KEYS.includes(e.from) && KEYS.includes(e.target) && (e.type === 'reset' || e.value > 0);
     return {
       from: e.from,
       target: e.target,

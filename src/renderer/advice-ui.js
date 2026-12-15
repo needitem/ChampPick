@@ -19,7 +19,9 @@ function resetText(r) {
   const head = r.from === r.target ? r.target : from + '→' + r.target;
   const use =
     r.use === 'yes'
-      ? ' (반영됨)'
+      ? r.trigger === 'target'
+        ? ' (대상 지정 적중, 반영됨)'
+        : ' (반영됨)'
       : r.use === 'hit'
         ? ' (적중 조건, 미반영)'
         : r.trigger === 'kill'

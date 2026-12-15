@@ -505,12 +505,20 @@
    "patch": "V25.16",
    "effects": [
     {
-     "from": "E",
+     "from": "W",
+     "target": "E",
+     "type": "percent",
+     "value": 20,
+     "trigger": "target",
+     "note": "W(대상 지정 둔화)를 맞히면 E 쿨 20% 환급. 남은 쿨의 20%로 보수 계산"
+    },
+    {
+     "from": "Q",
      "target": "E",
      "type": "percent",
      "value": 20,
      "trigger": "hit",
-     "note": "스킬로 적 챔피언을 둔화·에어본시킬 때"
+     "note": "Q 회오리로 적 챔피언을 띄울 때 E 쿨 20% 환급"
     }
    ]
   },
@@ -570,12 +578,20 @@
    "patch": "V26.10",
    "effects": [
     {
-     "from": "P",
+     "from": "W",
+     "target": "R",
+     "type": "seconds",
+     "value": 4,
+     "trigger": "target",
+     "note": "W(대상 지정) 시전 피해가 적 챔피언에 들어가면 R 쿨 4초 감소. 사슬 끝 피해는 조건부라 미포함"
+    },
+    {
+     "from": "Q",
      "target": "R",
      "type": "seconds",
      "value": 4,
      "trigger": "hit",
-     "note": "피해 스킬이 적 챔피언 적중 시"
+     "note": "Q가 적 챔피언 적중 시 맞힌 챔피언당 R 쿨 4초 감소"
     }
    ]
   },

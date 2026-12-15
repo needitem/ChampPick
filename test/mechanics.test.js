@@ -124,7 +124,7 @@ test('every surveyed entry has valid fields', () => {
       assert.ok(keys.includes(e.from), alias + ' from ' + e.from);
       assert.ok(['P', 'Q', 'W', 'E', 'R'].includes(e.target), alias + ' target ' + e.target);
       assert.ok(['reset', 'seconds', 'percent', 'setTo'].includes(e.type), alias + ' type ' + e.type);
-      assert.ok(['cast', 'hit', 'kill', 'other'].includes(e.trigger), alias + ' trigger ' + e.trigger);
+      assert.ok(['cast', 'target', 'hit', 'kill', 'other'].includes(e.trigger), alias + ' trigger ' + e.trigger);
       assert.ok(e.type === 'reset' || e.value === null || typeof e.value === 'number', alias + ' value');
       assert.ok(e.note, alias + ' note');
     }
@@ -144,6 +144,11 @@ test('surveyed champions use the data, not the skill text', () => {
   assert.equal(counted('kindred').W.Q.setTo, 4);
   assert.equal(counted('zeri').E.Q.reset, true);
   assert.equal(counted('ksante').R.W.reset, true);
+});
+
+test('targeted on-hit cuts are counted, skillshot ones are not', () => {
+  assert.deepEqual(counted('janna'), { W: { E: { seconds: 0, percent: 20, reset: false, hit: false } } });
+  assert.deepEqual(counted('karma'), { W: { R: { seconds: 4, percent: 0, reset: false, hit: false } } });
 });
 
 test('hit, kill and state effects are shown but not counted', () => {

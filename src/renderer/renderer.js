@@ -244,59 +244,18 @@ function levelOf(s, key) {
 }
 
 // "W 2번 더 찍기" style hint for the skill points still to spend on a pair.
-function pointsHint(s, p) {
-  const parts = [];
-  for (const [key, target] of [[p.keyA, p.best.levelA], [p.keyB, p.best.levelB]]) {
-    const more = target - levelOf(s, key);
-    if (more > 0) parts.push(key + ' ' + more + '번');
-  }
-  return parts.length ? parts.join(', ') + ' 더' : '레벨 완성';
-}
-
-// Skill-specific haste picked up from purchased items, e.g. "기본+25 이동불가(E)+20".
-function itemsText(s) {
-  const it = s.items;
-  if (!it) return '';
-  const parts = [];
-  if (it.ult) parts.push('궁+' + it.ult);
-  if (it.basic) parts.push('기본+' + it.basic);
-  if (it.immobile) parts.push('이동불가(' + ((it.immobileKeys || []).join('') || '-') + ')+' + it.immobile);
-  return parts.join(' ');
-}
-
-// Compact archmage (대마법사) table: pair, target levels, haste needed, still
-// missing. The first row is the recommendation.
+// In game: the card panel (cards-ui.js). The DOM is rebuilt only when the
+// markup changes, e.g. not when only the window moved.
 function renderCooldowns(s) {
-  const html = [];
-  const pairs = (s.pairs || []).slice(0, 4);
-  if (pairs.length) {
-    html.push('<table class="am-table"><thead><tr><th>대마법사</th><th>목표</th><th>필요</th><th>부족</th></tr></thead><tbody>');
-    pairs.forEach((p, i) => {
-      const short = Math.max(0, Math.ceil(p.best.required - (s.abilityHaste || 0)));
-      html.push(
-        '<tr class="' + (i === 0 ? 'top' : '') + '">' +
-          '<td>' + (i === 0 ? '★' : '') + p.keyA + '↔' + p.keyB + '</td>' +
-          '<td>' + p.keyA + p.best.levelA + '·' + p.keyB + p.best.levelB + '</td>' +
-          '<td class="num">' + p.best.required + '</td>' +
-          '<td class="num ' + (short ? 'short' : 'ok') + '">' + (short ? short : '가능') + '</td>' +
-        '</tr>'
-      );
-    });
-    html.push('</tbody></table>');
-    const notes = [pointsHint(s, pairs[0]), itemsText(s)].filter(Boolean);
-    html.push('<div class="am-note">' + esc(notes.join(' · ')) + '</div>');
-  }
-  html.push(adviceHtml(s)); // advice-ui.js
-  html.push(modsHtml(s)); // mods-ui.js
-  const next = html.join('');
-  // Same markup as last time (e.g. only the window moved): skip the DOM rebuild.
+  const next = cardsHtml(s);
   if (next !== lastCooldownHtml || !contentEl.firstChild) {
     lastCooldownHtml = next;
     contentEl.innerHTML = next;
     bindMods(s);
-    bindAdvice();
+    bindCards(s);
     fitWindowToContent();
   }
+  applyCardStyle(s);
 }
 let lastCooldownHtml = '';
 

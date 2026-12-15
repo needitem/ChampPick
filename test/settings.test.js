@@ -24,3 +24,10 @@ test('update writes atomically and a broken file is kept aside', () => {
   assert.equal(fs.existsSync(path.join(dir, 'settings.json.tmp')), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('overlay settings are clamped to known values', () => {
+  const { sanitize } = require('../src/settings');
+  assert.deepEqual(sanitize({}).overlay, { size: 'm', opacity: 80 });
+  assert.deepEqual(sanitize({ overlay: { size: 'l', opacity: 10 } }).overlay, { size: 'l', opacity: 40 });
+  assert.deepEqual(sanitize({ overlay: { size: 'huge', opacity: '95' } }).overlay, { size: 'm', opacity: 95 });
+});

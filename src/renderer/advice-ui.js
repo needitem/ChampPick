@@ -1,26 +1,8 @@
 'use strict';
 
-// In-game build advice for 대마법사: which augment / item closes the remaining
-// haste gap fastest, plus champion mechanics read from the client's skill
-// text (resets, skills whose cooldown starts after a spin or channel).
-// Folded by default to a single line so it never covers the map.
-// Loaded after renderer.js and shares its globals (esc, contentEl, render,
-// lastState).
-
-let advOpen = false;
-try {
-  advOpen = localStorage.getItem('advOpen') === '1';
-} catch (e) {
-  /* storage unavailable: default folded */
-}
-function setAdvOpen(v) {
-  advOpen = v;
-  try {
-    localStorage.setItem('advOpen', v ? '1' : '0');
-  } catch (e) {
-    /* ignore */
-  }
-}
+// Text helpers for the in-game cards: advice results and champion mechanics
+// read from the client's skill text (resets, skills whose cooldown starts
+// after a spin or channel, cast times). Loaded after renderer.js.
 
 function afterText(x) {
   return x.shortfall > 0 ? '부족 ' + x.shortfall : '가능';
@@ -65,56 +47,4 @@ function mechLines(m) {
     lines.push({ cls: '', text: '선딜 반영 ' + txt, title: '시전 중에도 상대 스킬 쿨이 돌아서 그만큼 유리하게 계산. 후딜은 데이터에 없어 미반영' });
   }
   return lines;
-}
-
-function adviceHtml(s) {
-  const a = s.advice;
-  const mLines = mechLines(s.mech);
-  if (!a && !mLines.length) return '';
-
-  let summary;
-  let ok = false;
-  if (!a) summary = '특성 ' + mLines.length;
-  else if (a.base.shortfall === 0) {
-    summary = '지금 무한쿨 가능';
-    ok = true;
-  } else {
-    const picks = [a.augments[0], a.items[0]].filter(Boolean).map((x) => x.name);
-    summary = picks.length ? '추천: ' + picks.join(' · ') : '도움 되는 증강·아이템 없음';
-  }
-
-  const html = [
-    '<button class="adv-head" id="adv-toggle" title="조언 ' + (advOpen ? '접기' : '펼치기') + '">' +
-      (advOpen ? '▾' : '▸') + ' 조언' +
-      '<span class="adv-sum' + (ok ? ' ok' : '') + '">' + esc(summary) + '</span>' +
-    '</button>',
-  ];
-  if (!advOpen) return html.join('');
-
-  html.push('<div class="adv-list">');
-  if (a && a.base.shortfall > 0) {
-    for (const x of a.augments) {
-      html.push('<div>증강 <b>' + esc(x.name) + '</b> → <span class="' + (x.shortfall ? '' : 'ok') + '">' + esc(afterText(x)) + '</span></div>');
-    }
-    for (const x of a.items) {
-      html.push(
-        '<div>템 <b>' + esc(x.name) + '</b>' + (x.price ? ' ' + esc(x.price) + 'G' : '') +
-          ' → <span class="' + (x.shortfall ? '' : 'ok') + '">' + esc(afterText(x)) + '</span></div>'
-      );
-    }
-  }
-  for (const l of mLines) {
-    html.push('<div class="' + l.cls + '" title="' + esc(l.title || '') + '">특성 ' + esc(l.text) + '</div>');
-  }
-  html.push('</div>');
-  return html.join('');
-}
-
-function bindAdvice() {
-  const head = document.getElementById('adv-toggle');
-  if (!head) return;
-  head.onclick = () => {
-    setAdvOpen(!advOpen);
-    if (lastState) render(lastState);
-  };
 }

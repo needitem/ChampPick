@@ -1,8 +1,8 @@
 'use strict';
 
 // In-game augment toggles (the live API does not expose augments).
-// Values live in the main process and reset every game. The whole section can
-// be folded on its own; folded, it shows one line with what is switched on.
+// Values live in the main process and reset every game. The buttons sit in the
+// card panel's editor; the 내 증강 card shows what is switched on.
 // Loaded after renderer.js and shares its globals.
 
 const PURSUIT_CYCLE = [0, 80, 160];
@@ -12,22 +12,6 @@ const AUG_GROUPS = [
   { id: 'ult', label: '궁극' },
   { id: 'etc', label: '기타' },
 ];
-
-// Fold state survives game restarts (per viewer, best effort).
-let augOpen = true;
-try {
-  augOpen = localStorage.getItem('augOpen') !== '0';
-} catch (e) {
-  /* storage unavailable: default open */
-}
-function setAugOpen(v) {
-  augOpen = v;
-  try {
-    localStorage.setItem('augOpen', v ? '1' : '0');
-  } catch (e) {
-    /* ignore */
-  }
-}
 
 // e.g. "잼W · 펜타Q · 추구Q80"
 function activeSummary(list, m) {
@@ -41,19 +25,12 @@ function activeSummary(list, m) {
   return parts.join(' · ');
 }
 
-function modsHtml(s) {
+// Augment buttons, shown inside the card panel's editor.
+function augRowsHtml(s) {
   const list = s.augmentList || [];
   if (!list.length) return '';
   const m = s.mods || {};
-  const summary = activeSummary(list, m);
-  const html = [
-    '<button class="aug-head" id="aug-toggle" title="증강 영역 ' + (augOpen ? '접기' : '펼치기') + '">' +
-      (augOpen ? '▾' : '▸') + ' 증강' +
-      (summary ? '<span class="aug-sum">' + esc(summary) + '</span>' : '<span class="aug-sum none">없음</span>') +
-    '</button>',
-  ];
-  if (!augOpen) return html.join('');
-
+  const html = [];
   for (const g of AUG_GROUPS) {
     const items = list.filter((a) => a.group === g.id);
     if (!items.length) continue;
@@ -84,13 +61,6 @@ function modsHtml(s) {
 
 function bindMods(s) {
   const m = s.mods || {};
-  const head = document.getElementById('aug-toggle');
-  if (head) {
-    head.onclick = () => {
-      setAugOpen(!augOpen);
-      if (lastState) render(lastState);
-    };
-  }
   contentEl.querySelectorAll('.aug[data-aug]').forEach((btn) => {
     btn.onclick = () => {
       const id = btn.dataset.aug;

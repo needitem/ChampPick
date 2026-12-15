@@ -10,7 +10,11 @@ const DEFAULTS = {
   favorites: [], // champion ids, highest priority first
   // Summoner spells per champion; champions without an entry are left alone.
   championSpells: {},
+  // In-game card panel: size preset and card background strength (%).
+  overlay: { size: 'm', opacity: 80 },
 };
+
+const OVERLAY_SIZES = ['s', 'm', 'l'];
 
 let file = null;
 let current = { ...DEFAULTS };
@@ -26,6 +30,12 @@ function sanitize(s) {
       .filter((v) => v > 0 && !seen.has(v) && seen.add(v))
       .slice(0, 50);
   }
+  const ov = s.overlay && typeof s.overlay === 'object' ? s.overlay : {};
+  const op = parseInt(ov.opacity, 10);
+  out.overlay = {
+    size: OVERLAY_SIZES.includes(ov.size) ? ov.size : 'm',
+    opacity: Number.isFinite(op) ? Math.max(40, Math.min(100, op)) : 80,
+  };
   // Per-champion overrides: { [championId]: { spell1Id (D), spell2Id (F) } }
   out.championSpells = {};
   if (s.championSpells && typeof s.championSpells === 'object') {

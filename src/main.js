@@ -122,6 +122,12 @@ function applyCollapse() {
   send('collapsed', collapsed[windowMode]);
 }
 
+// In-game card panel width per size preset (settings.overlay.size).
+const GAME_WIDTHS = { s: 240, m: 280, l: 330 };
+function gameWidth() {
+  return GAME_WIDTHS[settings.get().overlay.size] || GAME_WIDTHS.m;
+}
+
 // Champ select and in-game use separate window sizes; each is remembered.
 function setWindowMode(mode) {
   if (!win || win.isDestroyed() || windowMode === mode) return;
@@ -130,7 +136,10 @@ function setWindowMode(mode) {
   let b = savedBounds[mode];
   if (!b && mode === 'game') {
     const wa = screen.getPrimaryDisplay().workArea;
-    b = { width: 236, height: 176, x: wa.x + wa.width - 246, y: wa.y + Math.round(wa.height * 0.35) };
+    const width = gameWidth();
+    b = { width, height: 176, x: wa.x + wa.width - width - 10, y: wa.y + Math.round(wa.height * 0.35) };
+  } else if (b && mode === 'game') {
+    b = { ...b, width: gameWidth() }; // the size preset may have changed since
   }
   // In game the size is managed by the app (fixed width, height fits the
   // content), so the user cannot drag the edges; champ select stays resizable.
@@ -640,6 +649,7 @@ async function buildGameState() {
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
+    JSON.stringify(settings.get().overlay),
     data.catalog.length, // advice refreshes once the item catalog has loaded
   ].join('|');
   if (key === liveGame.key) return 'unchanged';
@@ -669,6 +679,7 @@ async function buildGameState() {
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
     advice,
+    overlay: settings.get().overlay,
     mech: { ...liveGame.mech, spinKeys: liveGame.traits.spinKeys, delays: liveGame.delays, castTimes: liveGame.castTimes },
   };
 }
@@ -769,8 +780,21 @@ ipcMain.handle('get-settings', async () => {
   };
 });
 
-ipcMain.handle('set-settings', (_e, patch) => {
+ipcMain.handle('set-settings', async (_e, patch) => {
   const next = settings.update(patch || {});
+  if (patch && 'overlay' in patch) {
+    // new size: widen / narrow the in-game window, keeping its right edge
+    if (win && !win.isDestroyed() && windowMode === 'game') {
+      const b = win.getBounds();
+      const width = gameWidth();
+      if (b.width !== width) win.setBounds({ ...b, x: b.x + b.width - width, width });
+    }
+    if (liveGame) {
+      liveGame.key = '';
+      const game = await buildGameState();
+      if (game && game !== 'unchanged') send('state', game);
+    }
+  }
   // spell settings changed: apply again in the current champ select
   if (patch && 'championSpells' in patch) spellsAppliedFor = 0;
   if (lastSess) onChampSelectSession(lastSess); // e.g. a new favorite already on the bench
@@ -785,6 +809,22 @@ ipcMain.handle('set-mods', async (_e, patch) => {
     if (game && game !== 'unchanged') send('state', game);
   }
   return gameMods;
+});
+
+// In-game panel: move to a preset place on the screen it is on.
+ipcMain.on('overlay-pos', (_e, pos) => {
+  if (!win || win.isDestroyed() || windowMode !== 'game') return;
+  if (!['right', 'left', 'minimap'].includes(pos)) return;
+  const b = win.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  const right = wa.x + wa.width - b.width - 10;
+  const at = {
+    right: { x: right, y: wa.y + Math.round(wa.height * 0.35) },
+    left: { x: wa.x + 10, y: wa.y + Math.round(wa.height * 0.35) },
+    // just above the minimap (bottom right, about a quarter of the height)
+    minimap: { x: right, y: Math.max(wa.y, wa.y + wa.height - b.height - Math.round(wa.height * 0.3)) },
+  }[pos];
+  win.setBounds({ ...b, ...at });
 });
 
 // In-game panel asks for the height its content needs (unfolded only).

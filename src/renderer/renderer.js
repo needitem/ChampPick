@@ -5,6 +5,16 @@ const contentEl = document.getElementById('content');
 const connEl = document.getElementById('conn');
 document.getElementById('close').onclick = () => window.champpick.close();
 
+// Broken champion/skill icons are hidden. One capturing listener instead of
+// inline onerror handlers, which the Content-Security-Policy forbids.
+document.addEventListener(
+  'error',
+  (e) => {
+    if (e.target && e.target.tagName === 'IMG') e.target.style.visibility = 'hidden';
+  },
+  true
+);
+
 let busy = false;
 let lastState = null;
 let settingsOpen = false;
@@ -61,6 +71,7 @@ function nameOf(s, id) {
 }
 
 function render(s) {
+  if (s.status !== 'in-game') lastCooldownHtml = '';
   // in game: no status line, only the archmage panel
   if (statusEl.style) statusEl.style.display = s.status === 'in-game' ? 'none' : '';
   // in game: compact, translucent panel (see body.in-game in style.css)
@@ -117,7 +128,7 @@ function renderChampSelect(s) {
     );
     if (s.bench.length === 0) {
       html.push(
-        '<div class="empty" style="padding:14px">교체 가능한 챔피언이 없습니다</div>'
+        '<div class="empty compact">교체 가능한 챔피언이 없습니다</div>'
       );
     } else {
       html.push('<div class="grid">');
@@ -273,13 +284,21 @@ function renderCooldowns(s) {
     });
     html.push('</tbody></table>');
     const notes = [pointsHint(s, pairs[0]), itemsText(s)].filter(Boolean);
-    html.push('<div class="am-note">' + notes.join(' · ') + '</div>');
+    html.push('<div class="am-note">' + esc(notes.join(' · ')) + '</div>');
   }
+  html.push(adviceHtml(s)); // advice-ui.js
   html.push(modsHtml(s)); // mods-ui.js
-  contentEl.innerHTML = html.join('');
-  bindMods(s);
-  fitWindowToContent();
+  const next = html.join('');
+  // Same markup as last time (e.g. only the window moved): skip the DOM rebuild.
+  if (next !== lastCooldownHtml || !contentEl.firstChild) {
+    lastCooldownHtml = next;
+    contentEl.innerHTML = next;
+    bindMods(s);
+    bindAdvice();
+    fitWindowToContent();
+  }
 }
+let lastCooldownHtml = '';
 
 // In game the window height follows the content (e.g. folding the augment
 // section shrinks it). Measured from the last element's bottom edge.
@@ -300,7 +319,7 @@ function champImg(s, id, cls) {
     cls +
     '" src="' +
     iconUrl(s, id) +
-    '" onerror="this.style.visibility=\'hidden\'" />'
+    '" />'
   );
 }
 

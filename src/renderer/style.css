@@ -666,3 +666,60 @@ body.in-game #content {
   padding: 2px 4px;
   white-space: nowrap;
 }
+
+.empty.compact {
+  padding: 14px;
+}
+
+/* Build advice (folded by default to one line, so it never covers the map) */
+.adv-head {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 1px;
+  padding: 2px 3px;
+  font-size: 9px;
+  font-family: inherit;
+  text-align: left;
+  color: #b8bfcb;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.adv-head:hover {
+  color: #fff;
+}
+.adv-sum {
+  overflow: hidden;
+  color: #8fd3ff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.adv-sum.ok {
+  color: #2ecc71;
+}
+.adv-list {
+  margin: 0 3px 2px;
+  font-size: 8.5px;
+  color: #c4cad4;
+}
+.adv-list div {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.adv-list b {
+  font-weight: 700;
+  color: #8fd3ff;
+}
+.adv-list .ok {
+  color: #2ecc71;
+}
+.adv-list .warn {
+  color: #b8bfcb;
+}
+body.in-game .adv-head {
+  color: #b8bfcb;
+}

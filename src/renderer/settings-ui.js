@@ -32,7 +32,7 @@ function champIcon(id) {
   return (
     '<img class="champ-icon" src="https://127.0.0.1:' + cfg.port +
     '/lol-game-data/assets/v1/champion-icons/' + id +
-    '.png" onerror="this.style.visibility=\'hidden\'" />'
+    '.png" />'
   );
 }
 

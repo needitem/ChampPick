@@ -47,12 +47,32 @@ function sanitizePair(a, b) {
 
 function load(dir) {
   file = path.join(dir, 'settings.json');
+  let raw = null;
   try {
-    current = sanitize(JSON.parse(fs.readFileSync(file, 'utf8')));
+    raw = fs.readFileSync(file, 'utf8');
   } catch (e) {
+    /* first run: no file yet */
+  }
+  try {
+    current = raw == null ? { ...DEFAULTS } : sanitize(JSON.parse(raw));
+  } catch (e) {
+    // Unreadable JSON: keep a copy instead of silently overwriting it later.
+    try {
+      fs.copyFileSync(file, file + '.broken');
+    } catch (e2) {
+      /* ignore */
+    }
     current = { ...DEFAULTS };
   }
   return current;
+}
+
+// Write to a temp file and rename, so a crash mid-write never leaves a
+// half-written settings.json behind.
+function writeAtomic(target, text) {
+  const tmp = target + '.tmp';
+  fs.writeFileSync(tmp, text, 'utf8');
+  fs.renameSync(tmp, target);
 }
 
 function get() {
@@ -63,7 +83,7 @@ function update(patch) {
   current = sanitize({ ...current, ...patch });
   if (file) {
     try {
-      fs.writeFileSync(file, JSON.stringify(current, null, 2), 'utf8');
+      writeAtomic(file, JSON.stringify(current, null, 2));
     } catch (e) {
       /* keep in memory even if disk write fails */
     }
@@ -71,4 +91,4 @@ function update(patch) {
   return current;
 }
 
-module.exports = { load, get, update };
+module.exports = { load, get, update, sanitize };

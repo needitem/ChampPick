@@ -22,6 +22,7 @@ function get(apiPath) {
       },
       (res) => {
         let chunks = '';
+        res.setEncoding('utf8'); // keeps multi-byte (Korean) chars split across chunks intact
         res.on('data', (c) => (chunks += c));
         res.on('end', () => {
           if (res.statusCode < 200 || res.statusCode >= 300) {

@@ -53,9 +53,17 @@ async function fetchPlayer(creds, puuid) {
   return { data: { name, ...summarize(stats) }, complete: !!(summoner && stats) };
 }
 
+const MAX_ENTRIES = 200; // a long session sees many lobbies; keep the cache bounded
+
 function get(creds, puuid) {
   if (!creds || !puuid) return null;
   const now = Date.now();
+  if (cache.size > MAX_ENTRIES && !cache.has(puuid)) {
+    for (const [k, v] of cache) {
+      if (!v.pending) cache.delete(k);
+      if (cache.size <= MAX_ENTRIES / 2) break;
+    }
+  }
   const e = cache.get(puuid);
   const stale = !e || now - e.at > (e.ok ? TTL_MS : RETRY_MS);
   if (stale && !(e && e.pending)) {

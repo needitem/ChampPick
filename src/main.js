@@ -13,7 +13,12 @@ const itemhaste = require('./itemhaste');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
-const { computeAll, computePairs, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const mechanics = require('./mechanics');
+const { computeAll, computePairs, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+
+// One overlay at a time: a second copy would double every automatic swap.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
 
 let win = null;
 let creds = null;
@@ -34,6 +39,9 @@ let lastSess = null;
 let swapInFlight = false;
 let lastSwapTry = 0;
 let swapRetryTimer = null;
+let swapRetries = 0; // failed attempts for the current target
+let swapRetryFor = 0;
+const SWAP_RETRY_MAX = 12; // 0.25 s, then backing off to 2 s: ~10 s in total
 let spellsAppliedFor = 0; // champion id whose spells were last applied this champ select
 let autoMsg = '';
 // Champions I gave away myself this champ select (bench swap, trade, reroll):
@@ -182,7 +190,7 @@ function send(channel, payload) {
 }
 
 async function refreshCreds() {
-  const c = getCredentials();
+  const c = await getCredentials();
   if (!c) {
     creds = null;
     return false;
@@ -348,6 +356,8 @@ function resetChampSelect() {
   autoMsg = '';
   if (swapRetryTimer) clearTimeout(swapRetryTimer);
   swapRetryTimer = null;
+  swapRetries = 0;
+  swapRetryFor = 0;
 }
 
 function favRank(id) {
@@ -377,21 +387,30 @@ async function autoSwap(sess) {
   if (!settings.get().autoSwap || swapInFlight) return;
   const target = pickSwapTarget(sess);
   if (!target) return;
+  if (target !== swapRetryFor) {
+    swapRetryFor = target;
+    swapRetries = 0;
+  }
+  if (swapRetries >= SWAP_RETRY_MAX) return; // gave up on this one; a new target resets
   swapInFlight = true;
   lastSwapTry = Date.now();
   autoTarget = target; // so the resulting change is not seen as a manual one
   try {
     await request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + target);
     autoMsg = '자동 교체: ' + (championNames[target] || '#' + target);
+    swapRetries = 0;
   } catch (e) {
-    // e.g. bench swap still locked or someone else took it: retry shortly
+    // e.g. bench swap still locked or someone else took it: retry shortly,
+    // backing off so a stuck swap does not hammer the client.
     autoTarget = 0;
-    autoMsg = '자동 교체 재시도 중…';
-    if (!swapRetryTimer) {
+    swapRetries++;
+    autoMsg = swapRetries >= SWAP_RETRY_MAX ? '자동 교체 실패' : '자동 교체 재시도 중…';
+    if (!swapRetryTimer && swapRetries < SWAP_RETRY_MAX) {
+      const delay = Math.min(2000, 250 * 2 ** Math.max(0, swapRetries - 1));
       swapRetryTimer = setTimeout(() => {
         swapRetryTimer = null;
         if (lastSess) autoSwap(lastSess);
-      }, 250);
+      }, delay);
     }
   } finally {
     swapInFlight = false;
@@ -454,16 +473,30 @@ function resolveMyChampionId(activePlayer, players) {
   return 0;
 }
 
-// Item id -> skill-specific haste, parsed once from the client's item data.
-let itemEffects = null;
-async function getItemEffects() {
-  if (itemEffects) return itemEffects;
+// Parsed once from the client's item data (a few MB):
+//   effects: item id -> skill-specific haste (owned items)
+//   catalog: buyable haste items for the build advice
+//   names:   item id -> name
+// A failed fetch is retried after ITEM_RETRY_MS, not on every 2 s poll.
+const ITEM_RETRY_MS = 30 * 1000;
+let itemData = null;
+let itemDataFailedAt = 0;
+const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map() };
+async function getItemData() {
+  if (itemData) return itemData;
+  if (Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
   try {
-    itemEffects = itemhaste.parseItemEffects(await request(creds, 'GET', '/lol-game-data/assets/v1/items.json'));
+    const items = await request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 });
+    itemData = {
+      effects: itemhaste.parseItemEffects(items),
+      catalog: itemhaste.parseItemCatalog(items),
+      names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
+    };
   } catch (e) {
-    return new Map(); // retry next poll
+    itemDataFailedAt = Date.now();
+    return EMPTY_ITEM_DATA;
   }
-  return itemEffects;
+  return itemData;
 }
 
 // My current item ids; falls back to the (heavier) playerlist.
@@ -508,12 +541,18 @@ async function buildGameState() {
       key: '',
       traits: { immobileKeys: itemhaste.guessImmobileKeys(champion), dashKeys: [], noHasteKeys: [] },
       traitsExact: false,
+      // Resets / delayed-start skills from the client's skill text (this patch).
+      mech: mechanics.extractMechanics(champion),
+      delays: {}, // delayed skills' active time per rank, once the bin arrives
     };
     liveGame = game;
     itemhaste
       .fetchSpellTraits(champion.alias)
-      .then((traits) => {
-        game.traits = traits;
+      .then((t) => {
+        game.traits = { immobileKeys: t.immobileKeys, dashKeys: t.dashKeys, noHasteKeys: t.noHasteKeys };
+        game.delays = Object.fromEntries(
+          Object.entries(t.delays || {}).filter(([k]) => game.mech.delayedKeys.includes(k))
+        );
         game.traitsExact = true;
         game.key = ''; // recompute on the next poll
       })
@@ -529,20 +568,33 @@ async function buildGameState() {
   } catch (e) {
     /* keep going without item haste */
   }
+  const data = await getItemData();
   const items = {
-    ...itemhaste.sumItemHaste(itemIds, await getItemEffects()),
+    ...itemhaste.sumItemHaste(itemIds, data.effects),
     ...liveGame.traits,
+    delays: liveGame.delays,
   };
   const key = [
     haste,
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
+    data.catalog.length, // advice refreshes once the item catalog has loaded
   ].join('|');
   if (key === liveGame.key) return 'unchanged';
   liveGame.key = key;
 
   const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods, items);
+  // Cheap (a few hundred formula evaluations) and only run when the key changed.
+  const advice = adviseBuild({
+    champion,
+    abilities: activePlayer.abilities,
+    haste,
+    mods: gameMods,
+    items,
+    catalog: data.catalog,
+    ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
+  });
   return {
     status: 'in-game',
     port: creds.port,
@@ -555,6 +607,8 @@ async function buildGameState() {
     mods: gameMods,
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
+    advice,
+    mech: { ...liveGame.mech, delays: liveGame.delays },
   };
 }
 
@@ -616,6 +670,10 @@ function buildState(sess) {
 
 ipcMain.handle('swap', async (_e, championId) => {
   if (!creds) return { ok: false, error: '클라이언트 연결 없음' };
+  // The id goes into the LCU URL path: accept a plain positive integer only.
+  if (!Number.isInteger(championId) || championId <= 0 || championId > 100000) {
+    return { ok: false, error: '잘못된 챔피언' };
+  }
   try {
     await request(
       creds,
@@ -679,7 +737,7 @@ ipcMain.on('fit-height', (_e, h) => {
 
 // Fold / unfold the window (title bar stays). height: title bar height in px.
 ipcMain.on('toggle-collapse', (_e, height) => {
-  if (height > 20 && height < 80) titleHeight = Math.round(height);
+  if (Number.isFinite(height) && height > 20 && height < 80) titleHeight = Math.round(height);
   collapsed[windowMode] = !collapsed[windowMode];
   applyCollapse();
 });
@@ -688,6 +746,7 @@ ipcMain.on('toggle-collapse', (_e, height) => {
 // to that rectangle so the rest is invisible and clicks pass through.
 ipcMain.on('collapse-shape', (_e, r) => {
   if (!win || win.isDestroyed() || !collapsed[windowMode] || !r) return;
+  if (![r.x, r.y, r.width, r.height].every(Number.isFinite)) return;
   const rect = {
     x: Math.max(0, Math.round(r.x)),
     y: Math.max(0, Math.round(r.y)),
@@ -699,7 +758,12 @@ ipcMain.on('collapse-shape', (_e, r) => {
 
 ipcMain.on('close-app', () => app.quit());
 
+app.on('second-instance', () => {
+  if (win && !win.isDestroyed()) win.showInactive();
+});
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return; // quitting: the first copy keeps running
   settings.load(app.getPath('userData'));
   setupLcuNetwork();
   createWindow();

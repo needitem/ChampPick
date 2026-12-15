@@ -1,0 +1,35 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ih = require('../src/itemhaste');
+
+test('generalHaste reads the stats block in either word order', () => {
+  assert.equal(ih.generalHaste('<mainText><stats><attention>20</attention> 스킬 가속<br>주문력 80</stats></mainText>'), 20);
+  assert.equal(ih.generalHaste('<mainText><stats>스킬 가속 <attention>15</attention></stats></mainText>'), 15);
+  assert.equal(ih.generalHaste('<mainText><stats>기본 스킬 가속 25</stats></mainText>'), 0);
+  assert.equal(ih.generalHaste('<mainText><stats>주문력 80</stats><passive>스킬 가속이 20 증가</passive></mainText>'), 0);
+});
+
+test('parseItemCatalog keeps buyable completed haste items, one per name', () => {
+  const items = [
+    { id: 3118, name: '악의', priceTotal: 2800, to: [], description: '<stats><attention>20</attention> 스킬 가속</stats><passive>궁극기 가속이 20 증가합니다.</passive>' },
+    { id: 223118, name: '악의', priceTotal: 2800, to: [], description: '<stats><attention>20</attention> 스킬 가속</stats>' },
+    { id: 3057, name: '광휘의 검', priceTotal: 700, to: [3078], description: '<stats><attention>10</attention> 스킬 가속</stats>' },
+    { id: 3158, name: '명석함의 아이오니아 장화', priceTotal: 900, to: [999], categories: ['Boots'], description: '<stats><attention>10</attention> 스킬 가속</stats>' },
+    { id: 1, name: '체력 물약', priceTotal: 50, to: [], description: '<stats></stats>' },
+    { id: 2, name: '전용템', priceTotal: 3000, to: [], requiredChampion: 'Gangplank', description: '<stats>20 스킬 가속</stats>' },
+  ];
+  const cat = ih.parseItemCatalog(items);
+  const names = cat.map((x) => x.name).sort();
+  assert.deepEqual(names, ['명석함의 아이오니아 장화', '악의']);
+  const mal = cat.find((x) => x.name === '악의');
+  assert.equal(mal.id, 3118);
+  assert.equal(mal.haste, 20);
+  assert.equal(mal.ult, 20);
+});
+
+test('sumItemHaste counts a unique item once', () => {
+  const eff = ih.parseItemEffects([{ id: 7, name: '쇼진의 창', description: '<passive>기본 스킬 가속이 25 증가합니다.</passive>' }]);
+  const sum = ih.sumItemHaste([7, 7], eff);
+  assert.equal(sum.basic, 25);
+});

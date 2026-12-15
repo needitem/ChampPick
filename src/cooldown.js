@@ -130,6 +130,9 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
     const extra = noHaste ? 0 : extraHaste(key, mods, items);
     const haste = noHaste ? 0 : (abilityHaste || 0) + extra;
     const cd = spell ? spellCooldown(spell, level, haste, cdr) : { base: 0, actual: 0, isAmmo: false, maxAmmo: 0 };
+    // Seconds the skill stays active before its cooldown starts (spin, channel,
+    // recast window), per rank; empty when the skill has no such delay.
+    const delays = (items && items.delays && items.delays[key]) || [];
     return {
       key,
       level,
@@ -139,6 +142,8 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
       extraHaste: extra,
       noHaste,
       haste: round2(haste),
+      delays,
+      delay: rankValue(delays, Math.max(0, level - 1)),
       ...cd,
     };
   });
@@ -148,22 +153,28 @@ function computeAll(champion, abilities, abilityHaste, modsIn, items) {
 // Archmage-style mutual reset: casting A refunds p * base(A) seconds of B's
 // cooldown and vice versa. Returns the minimum GENERAL ability haste needed,
 // given each skill's extra haste and the additive cdr.
-//   cd(B) = B * (100 / (100 + AH + eB) - c) <= p * A
-//   => AH >= 100 / (p * A / B + c) - 100 - eB
+//   cd(B) = B * (100 / (100 + AH + eB) - c) <= p * A - dB
+//   => AH >= 100 / ((p * A - dB) / B + c) - 100 - eB
+// dB: seconds B stays active before its cooldown starts (spinning skills,
+// channels): that time is lost from the window the refund has to cover.
 // A skill that ignores haste either always qualifies or never does.
 function requiredHaste(a, b, opts = {}) {
   const p = opts.refund != null ? opts.refund : 0.3;
   const c = opts.cdr != null ? opts.cdr : opts.purist ? 0.1 : 0;
   const ea = opts.extraA || 0;
   const eb = opts.extraB || 0;
+  const da = opts.delayA || 0;
+  const db = opts.delayB || 0;
   if (!(a > 0) || !(b > 0)) return null;
-  const need = (x, y, ey, yNoHaste) => {
-    if (yNoHaste) return y * Math.max(0, 1 - c) <= p * x + 1e-9 ? -Infinity : Infinity;
-    const k = (p * x) / y + c;
+  const need = (x, y, ey, yNoHaste, dy) => {
+    const window = p * x - dy;
+    if (yNoHaste) return y * Math.max(0, 1 - c) <= window + 1e-9 ? -Infinity : Infinity;
+    if (window <= 0) return Infinity;
+    const k = window / y + c;
     if (k <= 0) return Infinity;
     return k >= 1 ? -Infinity : 100 / k - 100 - ey; // k >= 1: reset even with 0 haste
   };
-  const req = Math.max(need(a, b, eb, opts.noHasteB), need(b, a, ea, opts.noHasteA));
+  const req = Math.max(need(a, b, eb, opts.noHasteB, db), need(b, a, ea, opts.noHasteA, da));
   if (!Number.isFinite(req)) return req > 0 ? null : 0;
   // epsilon guards float noise (e.g. 150.0000001 must stay 150)
   return Math.max(0, Math.ceil(req - 1e-9));
@@ -198,7 +209,7 @@ function computePairs(rows, abilityHaste, modsIn) {
         if (ia + 1 < minA) return;
         (b.ranks || []).forEach((cb, ib) => {
           if (ib + 1 < minB) return;
-          const req = requiredHaste(ca, cb, o);
+          const req = requiredHaste(ca, cb, { ...o, delayA: rankValue(a.delays, ia), delayB: rankValue(b.delays, ib) });
           if (req == null) return;
           const pts = ia + ib;
           if (!best || req < best.required || (req === best.required && pts < best.pts)) {
@@ -209,7 +220,7 @@ function computePairs(rows, abilityHaste, modsIn) {
       if (!best) continue;
 
       const learned = a.level > 0 && b.level > 0;
-      const cur = learned ? requiredHaste(a.base, b.base, o) : null;
+      const cur = learned ? requiredHaste(a.base, b.base, { ...o, delayA: a.delay || 0, delayB: b.delay || 0 }) : null;
       pairs.push({
         keys: a.key + '+' + b.key,
         keyA: a.key,
@@ -223,8 +234,69 @@ function computePairs(rows, abilityHaste, modsIn) {
   return pairs;
 }
 
+// Least general haste still missing for the best archmage pair.
+// Returns { required, shortfall, keys } or null when no pair works.
+function bestShortfall(champion, abilities, haste, mods, items) {
+  const { rows } = computeAll(champion, abilities, haste, mods, items);
+  const pairs = computePairs(rows, haste, mods);
+  if (!pairs.length) return null;
+  const p = pairs[0];
+  return {
+    required: p.best.required,
+    shortfall: Math.max(0, Math.ceil(p.best.required - (haste || 0))),
+    keys: p.keyA + '+' + p.keyB,
+  };
+}
+
+// Build advice: which augment not yet taken, and which item not yet owned,
+// brings the best archmage pair closest to an infinite loop.
+//   catalog:   itemhaste.parseItemCatalog() entries
+//   ownedNames: names of items already held (unique passives do not stack)
+// Each suggestion: { kind, id, name, shortfall (after), gain, price? }.
+// Sorted by remaining shortfall, then bigger gain, then cheaper item.
+function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, limit = 3 }) {
+  const mods = normalizeMods(modsIn);
+  const h = haste || 0;
+  const it = items || {};
+  const base = bestShortfall(champion, abilities, h, mods, it);
+  if (!base) return null;
+  const out = { base, augments: [], items: [] };
+  if (base.shortfall === 0) return out;
+
+  const rank = (a, b) => a.shortfall - b.shortfall || b.gain - a.gain || (a.price || 0) - (b.price || 0);
+
+  for (const a of AUGMENTS) {
+    if (mods[a.id]) continue;
+    const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it);
+    if (!r) continue;
+    const gain = base.shortfall - r.shortfall;
+    if (gain > 0) out.augments.push({ kind: 'augment', id: a.id, name: a.label.replace(/\s*\(.*\)$/, ''), shortfall: r.shortfall, gain, keys: r.keys });
+  }
+
+  const owned = new Set(ownedNames || []);
+  for (const c of catalog || []) {
+    if (owned.has(c.name)) continue;
+    const withItem = {
+      ...it,
+      ult: (it.ult || 0) + (c.ult || 0),
+      basic: (it.basic || 0) + (c.basic || 0),
+      immobile: (it.immobile || 0) + (c.immobile || 0),
+    };
+    const r = bestShortfall(champion, abilities, h + (c.haste || 0), mods, withItem);
+    if (!r) continue;
+    const gain = base.shortfall - r.shortfall;
+    if (gain > 0) out.items.push({ kind: 'item', id: c.id, name: c.name, price: c.price, shortfall: r.shortfall, gain, keys: r.keys });
+  }
+
+  out.augments.sort(rank).splice(limit);
+  out.items.sort(rank).splice(limit);
+  return out;
+}
+
 module.exports = {
   AUGMENTS,
+  adviseBuild,
+  bestShortfall,
   PURSUIT_STEPS,
   DEFAULT_MODS,
   normalizeMods,

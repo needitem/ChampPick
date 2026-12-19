@@ -577,19 +577,36 @@ function resolveMyChampionId(activePlayer, players) {
 //   effects: item id -> skill-specific haste (owned items)
 //   catalog: buyable haste items for the build advice
 //   names:   item id -> name
+// The catalog only holds items sold on the current map (Data Dragon maps);
+// if Data Dragon cannot be reached it is unfiltered (partial) and the whole
+// load is tried again after ITEM_RETRY_MS.
 // A failed fetch is retried after ITEM_RETRY_MS, not on every 2 s poll.
 const ITEM_RETRY_MS = 30 * 1000;
 let itemData = null;
 let itemDataFailedAt = 0;
 const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map(), classes: new Map(), info: new Map() };
-async function getItemData() {
-  if (itemData) return itemData;
-  if (Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
+async function getItemData(mapNumber) {
+  if (itemData && itemData.map === mapNumber && !(itemData.partial && Date.now() - itemData.at >= ITEM_RETRY_MS)) {
+    return itemData;
+  }
+  if (!itemData && Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
   try {
-    const items = await request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 });
+    const [items, onMap] = await Promise.all([
+      request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 }),
+      mapNumber
+        ? itemhaste
+            .fetchDdragonItems()
+            .then((dd) => itemhaste.itemsOnMap(dd, mapNumber))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const allow = onMap && onMap.size ? (id) => onMap.has(id) : null;
     itemData = {
+      map: mapNumber,
+      partial: !allow,
+      at: Date.now(),
       effects: itemhaste.parseItemEffects(items),
-      catalog: itemhaste.parseItemCatalog(items),
+      catalog: itemhaste.parseItemCatalog(items, allow),
       names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
       // item id -> 'ap' / 'ad' / 'mixed' / 'none', to tell what I am building
       classes: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, itemhaste.damageClass(i.categories)])),
@@ -605,7 +622,8 @@ async function getItemData() {
     };
   } catch (e) {
     itemDataFailedAt = Date.now();
-    return EMPTY_ITEM_DATA;
+    if (itemData) itemData.at = Date.now(); // next refresh try after ITEM_RETRY_MS
+    return itemData || EMPTY_ITEM_DATA; // keep the last good data on a failed refresh
   }
   return itemData;
 }
@@ -643,6 +661,8 @@ async function buildGameState() {
       return null;
     }
     if (!champion) return null;
+    // the map decides which items the shop sells (0 = unknown: no filter)
+    const map = await liveclient.getMapNumber().catch(() => 0);
     // Skill traits from Riot's spell tags in game data: immobilizing (제국의
     // 명령), dash (돌진 augment), not affected by haste. Until they arrive (or
     // if they cannot be fetched) immobilizing skills are guessed from text.
@@ -651,6 +671,7 @@ async function buildGameState() {
     const game = {
       championId,
       champion,
+      map,
       key: '',
       traits: {
         immobileKeys: itemhaste.guessImmobileKeys(champion),
@@ -701,7 +722,7 @@ async function buildGameState() {
       /* keep going with the last known items */
     }
   }
-  const data = await getItemData();
+  const data = await getItemData(liveGame.map);
   const items = {
     ...itemhaste.sumItemHaste(itemIds, data.effects),
     ...liveGame.traits,

@@ -93,3 +93,23 @@ test('damageClass counts attack-speed items as AD, boots aside', () => {
   assert.equal(ih.damageClass(['AttackSpeed', 'Boots']), 'none'); // 광전사의 군화
   assert.equal(ih.damageClass(['AttackSpeed', 'SpellDamage', 'OnHit']), 'mixed'); // 내셔의 이빨
 });
+
+test('itemsOnMap keeps the items sold on one map', () => {
+  const dd = { data: { 3118: { maps: { 11: true, 12: true, 30: false } }, 447123: { maps: { 11: false, 12: false, 30: true } }, 126697: { maps: { 12: true } } } };
+  assert.deepEqual([...ih.itemsOnMap(dd, 12)].sort((a, b) => a - b), [3118, 126697]);
+  assert.deepEqual([...ih.itemsOnMap(dd, 30)], [447123]);
+  assert.equal(ih.itemsOnMap(null, 12).size, 0);
+});
+
+test('parseItemCatalog filters by map before choosing one entry per name', () => {
+  const desc = '<stats>스킬 가속 <attention>20</attention></stats>';
+  const items = [
+    { id: 6697, name: '오만', priceTotal: 3000, to: [], description: desc },
+    { id: 126697, name: '오만', priceTotal: 3000, to: [], description: desc },
+    { id: 447123, name: '조종의 손아귀', priceTotal: 2750, to: [], description: desc },
+  ];
+  const onMap = new Set([126697]);
+  const cat = ih.parseItemCatalog(items, (id) => onMap.has(id));
+  assert.deepEqual(cat.map((c) => c.id), [126697]);
+  assert.equal(ih.parseItemCatalog(items).length, 2); // no filter: lower id per name
+});

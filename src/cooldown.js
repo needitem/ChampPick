@@ -374,9 +374,9 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
 
   const rank = (a, b) => a.shortfall - b.shortfall || b.gain - a.gain || (a.price || 0) - (b.price || 0);
 
-  // Only skill-specific or situational haste is recommended (one skill, the
-  // ultimate, dash / spinning / immobilizing skills, basic skills). Haste that
-  // every skill gets the same way (순수주의자, general ability haste) is left out.
+  // Augments: only skill-specific or situational haste is recommended (one
+  // skill, the ultimate, dash / spinning / immobilizing skills, basic skills);
+  // 순수주의자 (every skill alike) is left out. Items count general haste too.
   for (const a of AUGMENTS) {
     if (mods[a.id] || !isSpecificAugment(a)) continue;
     const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it, target);
@@ -412,19 +412,22 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
   const owned = new Set(ownedNames || []);
   for (const c of catalog || []) {
     if (owned.has(c.name)) continue;
-    if (build === 'ap' && c.dmg === 'ad') continue; // an AD item for an AP build
-    if (build === 'ad' && c.dmg === 'ap') continue;
     const asHaste = asRate * (c.attackSpeed || 0);
-    if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0 || asHaste > 0)) continue; // general haste only
+    // an AD item for an AP build is left out, unless 순수주의자 turns its
+    // attack speed into haste
+    if (build === 'ap' && c.dmg === 'ad' && !(asHaste > 0)) continue;
+    if (build === 'ad' && c.dmg === 'ap') continue;
+    const general = c.haste || 0;
+    if (!(general > 0 || c.ult > 0 || c.basic > 0 || c.immobile > 0 || asHaste > 0)) continue;
     const withItem = {
       ...it,
       ult: (it.ult || 0) + (c.ult || 0),
       basic: (it.basic || 0) + (c.basic || 0),
       immobile: (it.immobile || 0) + (c.immobile || 0),
     };
-    // judged on its skill-specific haste (and, with 순수주의자, its attack
-    // speed turned into haste); the item's own general haste is left out
-    const r = bestShortfall(champion, abilities, h + asHaste, mods, withItem, target);
+    // judged on all the haste it adds: general ability haste (every skill),
+    // skill-specific haste and, with 순수주의자, its attack speed as haste
+    const r = bestShortfall(champion, abilities, h + general + asHaste, mods, withItem, target);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
     if (gain > 0) {

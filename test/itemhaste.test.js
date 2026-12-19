@@ -81,3 +81,15 @@ test('parseItemCatalog records the damage class', () => {
   ]);
   assert.equal(cat[0].dmg, 'ad');
 });
+
+test('generalHaste reads the haste line, not a number from the line before', () => {
+  const frozenHeart = '<mainText><stats>방어력 <attention> 75</attention><br>마나 <attention> 400</attention><br>스킬 가속 <attention> 20</attention></stats><br><br><passive>혹한의 포옹</passive></mainText>';
+  assert.equal(ih.generalHaste(frozenHeart), 20);
+  assert.equal(ih.generalHaste('<stats>주문력 <attention>90</attention><br>마나 <attention>300</attention></stats>'), 0);
+});
+
+test('damageClass counts attack-speed items as AD, boots aside', () => {
+  assert.equal(ih.damageClass(['AttackSpeed', 'CooldownReduction', 'OnHit']), 'ad'); // 서풍
+  assert.equal(ih.damageClass(['AttackSpeed', 'Boots']), 'none'); // 광전사의 군화
+  assert.equal(ih.damageClass(['AttackSpeed', 'SpellDamage', 'OnHit']), 'mixed'); // 내셔의 이빨
+});

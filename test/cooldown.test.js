@@ -61,8 +61,9 @@ test('adviseBuild suggests the augment and item that close the gap', () => {
   assert.equal(a.items[0].name, '기본 가속템');
   assert.equal(a.items[0].shortfall, 109);
   assert.ok(!a.items.some((x) => x.name === '궁 가속템' && x.gain > 0 && x.shortfall >= a.base.shortfall));
-  // haste that every skill gets alike is never recommended
-  assert.ok(!a.items.some((x) => x.name === '일반 가속템'));
+  // general ability haste on an item counts too
+  const gen = a.items.find((x) => x.name === '일반 가속템');
+  assert.ok(gen && gen.shortfall === 114, 'general +20 haste: 134 - 20');
   assert.ok(!a.augments.some((x) => x.id === 'purist'));
 });
 
@@ -93,11 +94,11 @@ test('adviseBuild offers 가속 추구 on the best single skill while no quest i
   assert.ok(!set.augments.some((x) => x.id === 'pursuit'));
 });
 
-test('adviseBuild judges an item by its skill-specific haste alone', () => {
+test('adviseBuild judges an item by its general and skill-specific haste together', () => {
   const ch = champ();
   const catalog = [{ id: 4, name: '혼합템', price: 3000, haste: 20, ult: 0, basic: 25, immobile: 0 }];
   const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, ownedNames: [] });
-  assert.equal(a.items[0].shortfall, 109);
+  assert.equal(a.items[0].shortfall, 89); // 134 - 20 general - 25 basic
 });
 
 test('adviseBuild skips owned items and is empty when the loop already works', () => {
@@ -227,4 +228,12 @@ test('adviseBuild leaves out items of the other damage kind', () => {
   assert.deepEqual(names('ap'), ['AP 기본 가속', '탱커 기본 가속']);
   assert.deepEqual(names('ad'), ['AD 기본 가속', '탱커 기본 가속']);
   assert.equal(names('').length, 3);
+});
+
+test('adviseBuild keeps attack-speed items for an AP build under 순수주의자', () => {
+  const ch = champ();
+  const catalog = [{ id: 9003, name: '공속템', price: 2500, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 50, dmg: 'ad' }];
+  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, ownedNames: [], build: 'ap' };
+  assert.equal(c.adviseBuild(args).items.length, 0);
+  assert.equal(c.adviseBuild({ ...args, mods: { purist: true } }).items.length, 1);
 });

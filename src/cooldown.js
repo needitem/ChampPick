@@ -362,7 +362,8 @@ function isSpecificAugment(a) {
 // (arammayhem.com/augments/purist-caster, patch 26.24; 확인 필요 per patch)
 const PURIST_AS_RATE = 0.65;
 
-function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, target, limit = 3 }) {
+// build: 'ap' / 'ad' drops items of the other damage kind (itemhaste.buildType).
+function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, ownedNames, target, build, limit = 3 }) {
   const mods = normalizeMods(modsIn);
   const h = haste || 0;
   const it = items || {};
@@ -411,6 +412,8 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
   const owned = new Set(ownedNames || []);
   for (const c of catalog || []) {
     if (owned.has(c.name)) continue;
+    if (build === 'ap' && c.dmg === 'ad') continue; // an AD item for an AP build
+    if (build === 'ad' && c.dmg === 'ap') continue;
     const asHaste = asRate * (c.attackSpeed || 0);
     if (!(c.ult > 0 || c.basic > 0 || c.immobile > 0 || asHaste > 0)) continue; // general haste only
     const withItem = {

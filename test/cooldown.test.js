@@ -214,3 +214,17 @@ test('with 순수주의자 attack-speed items count as haste (0.65 per 1%)', () 
   assert.equal(on.items[1].asHaste, undefined);
   assert.equal(c.PURIST_AS_RATE, 0.65);
 });
+
+test('adviseBuild leaves out items of the other damage kind', () => {
+  const ch = champ();
+  const catalog = [
+    { id: 3161, name: 'AD 기본 가속', price: 3100, haste: 0, ult: 0, basic: 25, immobile: 0, dmg: 'ad' },
+    { id: 9001, name: 'AP 기본 가속', price: 3000, haste: 0, ult: 0, basic: 20, immobile: 0, dmg: 'ap' },
+    { id: 9002, name: '탱커 기본 가속', price: 2800, haste: 0, ult: 0, basic: 15, immobile: 0, dmg: 'none' },
+  ];
+  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, ownedNames: [] };
+  const names = (build) => c.adviseBuild({ ...args, build }).items.map((x) => x.name);
+  assert.deepEqual(names('ap'), ['AP 기본 가속', '탱커 기본 가속']);
+  assert.deepEqual(names('ad'), ['AD 기본 가속', '탱커 기본 가속']);
+  assert.equal(names('').length, 3);
+});

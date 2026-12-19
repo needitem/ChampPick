@@ -580,7 +580,7 @@ function resolveMyChampionId(activePlayer, players) {
 const ITEM_RETRY_MS = 30 * 1000;
 let itemData = null;
 let itemDataFailedAt = 0;
-const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map() };
+const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map(), classes: new Map() };
 async function getItemData() {
   if (itemData) return itemData;
   if (Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
@@ -590,6 +590,8 @@ async function getItemData() {
       effects: itemhaste.parseItemEffects(items),
       catalog: itemhaste.parseItemCatalog(items),
       names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
+      // item id -> 'ap' / 'ad' / 'mixed' / 'none', to tell what I am building
+      classes: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, itemhaste.damageClass(i.categories)])),
     };
   } catch (e) {
     itemDataFailedAt = Date.now();
@@ -704,6 +706,7 @@ async function buildGameState() {
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
+    itemIds.join(','), // any item can change the AP / AD build the advice follows
     JSON.stringify(settings.get().overlay),
     settings.get().holdKey,
     data.catalog.length, // advice refreshes once the item catalog has loaded
@@ -722,6 +725,10 @@ async function buildGameState() {
     catalog: data.catalog,
     ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
     target,
+    build: itemhaste.buildType(
+      itemIds.map((id) => data.classes.get(id)),
+      champion.tacticalInfo && champion.tacticalInfo.damageType
+    ),
   });
   return {
     status: 'in-game',

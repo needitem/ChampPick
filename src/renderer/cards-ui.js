@@ -100,6 +100,19 @@ function nextCard(s) {
   return html.join('');
 }
 
+// General archmage strategy (strategy.js in the main process).
+function strategyCard(s) {
+  const tips = s.strategy || [];
+  if (!tips.length) return '';
+  const html = ['<section class="card strategy"><div class="c-label">전략</div>'];
+  for (const t of tips) {
+    const cls = t.cls === 'dim' ? ' c-dim' : t.cls === 'ok' ? ' ok' : '';
+    html.push('<div class="c-tip' + cls + '">' + esc(t.text) + '</div>');
+  }
+  html.push('</section>');
+  return html.join('');
+}
+
 function augCard(s) {
   const summary = activeSummary(s.augmentList || [], s.mods || {});
   const chips = summary ? summary.split(' · ').map((t) => '<span class="chip on">' + esc(t) + '</span>').join('') : '<span class="c-dim">없음</span>';
@@ -198,7 +211,7 @@ function cardsHtml(s) {
   const pin = detailPinned && !holdActive
     ? '<button class="c-close" id="detail-close">간단히 보기</button>'
     : '';
-  return goalCard(s) + nextCard(s) + augCard(s) + editorHtml(s) + pin;
+  return goalCard(s) + nextCard(s) + strategyCard(s) + augCard(s) + editorHtml(s) + pin;
 }
 
 // After the markup is in place: values that CSP keeps out of inline styles.

@@ -701,6 +701,13 @@ body.in-game #content[data-size='l'] {
 .c-aug .c-name {
   color: #c9d1dc;
 }
+.c-tip {
+  padding: 0.1em 0;
+  color: #f1f3f6;
+}
+.c-tip.ok {
+  color: #5fd38d;
+}
 .c-head {
   display: flex;
   align-items: center;

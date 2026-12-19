@@ -142,6 +142,8 @@ function parseItemCatalog(items) {
       immobile: eff.immobile || 0,
       attackSpeed: eff.attackSpeed || 0,
       dmg: damageClass(it.categories),
+      boots: isBoots(it),
+      mana: (it.categories || []).includes('Mana'),
     });
   }
   return [...byName.values()];

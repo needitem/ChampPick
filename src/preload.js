@@ -17,5 +17,7 @@ contextBridge.exposeInMainWorld('champpick', {
   fitHeight: (h) => ipcRenderer.send('fit-height', h),
   setPanelWide: (wide) => ipcRenderer.send('panel-wide', wide === true),
   setCollapseShape: (rect) => ipcRenderer.send('collapse-shape', rect),
+  dragStart: () => ipcRenderer.send('drag-start'),
+  dragMove: (dx, dy) => ipcRenderer.send('drag-move', dx, dy),
   close: () => ipcRenderer.send('close-app'),
 });

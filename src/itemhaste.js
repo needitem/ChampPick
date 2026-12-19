@@ -45,14 +45,19 @@ function parseItemEffects(items) {
 // General ability haste listed in an item's stats block (e.g. "<attention>20</attention> 스킬 가속").
 // Both word orders are accepted; "기본 스킬 가속" / "궁극기 가속" are not general haste.
 // 확인 필요: exact stats markup of the Korean client may differ per patch.
+// Read line by line (stats lines are split by <br>): on one flattened line
+// "마나 400 / 스킬 가속 20" would read as 400.
 function generalHaste(description) {
   const html = String(description || '');
   const m = html.match(/<stats>([\s\S]*?)<\/stats>/i);
-  const text = plain(m ? m[1] : '');
-  const a = text.match(/(\d+)\s*스킬 가속(?!이)/);
-  if (a) return parseInt(a[1], 10);
-  const b = text.match(/(?<!기본 )(?<!궁극기 )스킬 가속\s*(\d+)/);
-  return b ? parseInt(b[1], 10) : 0;
+  if (!m) return 0;
+  for (const raw of m[1].split(/<br\s*\/?>/i)) {
+    const line = plain(raw).trim();
+    if (!/스킬 가속/.test(line) || /기본 스킬 가속|궁극기/.test(line)) continue;
+    const n = line.match(/(\d+)/);
+    if (n) return parseInt(n[1], 10);
+  }
+  return 0;
 }
 
 // Bonus attack speed (percent) listed in an item's stats block
@@ -74,12 +79,14 @@ function isBoots(it) {
 }
 
 // Damage kind of an item from its store categories:
-//   'ap' (SpellDamage), 'ad' (Damage / CriticalStrike / ArmorPenetration),
-//   'mixed' (both), 'none' (tank / utility / boots).
+//   'ap' (SpellDamage), 'ad' (Damage / CriticalStrike / ArmorPenetration /
+//   AttackSpeed, boots aside), 'mixed' (both), 'none' (tank / utility / boots).
 function damageClass(categories) {
   const c = categories || [];
   const ap = c.includes('SpellDamage');
-  const ad = c.includes('Damage') || c.includes('CriticalStrike') || c.includes('ArmorPenetration');
+  const ad =
+    c.includes('Damage') || c.includes('CriticalStrike') || c.includes('ArmorPenetration') ||
+    (c.includes('AttackSpeed') && !c.includes('Boots'));
   if (ap && ad) return 'mixed';
   if (ap) return 'ap';
   if (ad) return 'ad';

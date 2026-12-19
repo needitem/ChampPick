@@ -16,6 +16,7 @@ const settings = require('./settings');
 const holdkey = require('./holdkey');
 const mechanics = require('./mechanics');
 const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const { strategyTips } = require('./strategy');
 
 // One overlay at a time: a second copy would double every automatic swap.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -580,7 +581,7 @@ function resolveMyChampionId(activePlayer, players) {
 const ITEM_RETRY_MS = 30 * 1000;
 let itemData = null;
 let itemDataFailedAt = 0;
-const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map(), classes: new Map() };
+const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map(), classes: new Map(), info: new Map() };
 async function getItemData() {
   if (itemData) return itemData;
   if (Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
@@ -592,6 +593,15 @@ async function getItemData() {
       names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
       // item id -> 'ap' / 'ad' / 'mixed' / 'none', to tell what I am building
       classes: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, itemhaste.damageClass(i.categories)])),
+      // item id -> { name, boots, mana } for the strategy tips
+      info: new Map(
+        (items || [])
+          .filter((i) => i && i.id > 0)
+          .map((i) => {
+            const cat = i.categories || [];
+            return [i.id, { name: i.name, boots: cat.includes('Boots'), mana: cat.includes('Mana') }];
+          })
+      ),
     };
   } catch (e) {
     itemDataFailedAt = Date.now();
@@ -715,6 +725,10 @@ async function buildGameState() {
   liveGame.key = key;
 
   const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods, items);
+  const build = itemhaste.buildType(
+    itemIds.map((id) => data.classes.get(id)),
+    champion.tacticalInfo && champion.tacticalInfo.damageType
+  );
   // Cheap (a few hundred formula evaluations) and only run when the key changed.
   const advice = adviseBuild({
     champion,
@@ -725,10 +739,18 @@ async function buildGameState() {
     catalog: data.catalog,
     ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
     target,
-    build: itemhaste.buildType(
-      itemIds.map((id) => data.classes.get(id)),
-      champion.tacticalInfo && champion.tacticalInfo.damageType
-    ),
+    build,
+  });
+  const pairs = orderPairs(computePairs(rows, haste, gameMods), target);
+  const strategy = strategyTips({
+    pair: pairs[0],
+    levels: Object.fromEntries(['Q', 'W', 'E', 'R'].map((k) => [k, (ab[k] && ab[k].abilityLevel) || 0])),
+    shortfall: advice && advice.base ? advice.base.shortfall : null,
+    immobileKeys: liveGame.traits.immobileKeys,
+    build,
+    catalog: data.catalog,
+    owned: itemIds.map((id) => data.info.get(id)).filter(Boolean),
+    resourceType: activePlayer.championStats.resourceType,
   });
   return {
     status: 'in-game',
@@ -738,12 +760,13 @@ async function buildGameState() {
     abilityHaste: Math.round(haste * 10) / 10,
     reduction,
     rows,
-    pairs: orderPairs(computePairs(rows, haste, gameMods), target),
+    pairs,
     targetPair: target,
     mods: gameMods,
     augmentList: AUGMENTS.map((a) => ({ id: a.id, label: a.label, short: a.short, key: a.key || '', group: a.group })),
     items: { ...items, traitsExact: liveGame.traitsExact },
     advice,
+    strategy,
     overlay: settings.get().overlay,
     hold: {
       key: settings.get().holdKey,

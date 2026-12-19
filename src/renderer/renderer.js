@@ -26,6 +26,66 @@ window.champpick.onState((s) => {
 
 // Fold: keep only the title bar. The main process resizes the window.
 const foldBtn = document.getElementById('fold');
+
+// Drag to move where the native title-bar drag does not reach: the folded
+// dot (the window is clipped to it) and the in-game cards. A press that
+// moves less than DRAG_PX stays a click.
+const DRAG_PX = 4;
+let suppressClick = false;
+function canDragFrom(target) {
+  if (!target || !target.closest || !document.body) return false;
+  if (document.body.classList.contains('collapsed')) return target === foldBtn;
+  if (!document.body.classList.contains('in-game')) return false;
+  if (target.closest('button, input, select, textarea, a, label, .chips')) return false;
+  return !!target.closest('#content');
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !window.champpick.dragStart || !canDragFrom(e.target)) return;
+  const sx = e.screenX;
+  const sy = e.screenY;
+  const el = e.target;
+  let dragging = false;
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch (err) {
+    /* capture is optional */
+  }
+  const move = (m) => {
+    const dx = m.screenX - sx;
+    const dy = m.screenY - sy;
+    if (!dragging) {
+      if (Math.abs(dx) < DRAG_PX && Math.abs(dy) < DRAG_PX) return;
+      dragging = true;
+      window.champpick.dragStart();
+    }
+    window.champpick.dragMove(dx, dy);
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    if (dragging) {
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 0);
+    }
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+});
+// a drag that ends on the dot must not also fold / unfold
+document.addEventListener(
+  'click',
+  (e) => {
+    if (suppressClick) {
+      e.stopPropagation();
+      e.preventDefault();
+      suppressClick = false;
+    }
+  },
+  true
+);
+
 foldBtn.onclick = () => {
   const bar = document.getElementById('titlebar');
   const h = bar && bar.getBoundingClientRect ? bar.getBoundingClientRect().height + 2 : 36; // + panel border

@@ -944,6 +944,20 @@ ipcMain.on('collapse-shape', (_e, r) => {
   win.setShape([rect]);
 });
 
+// Manual drag (folded dot, in-game cards): the renderer sends how far the
+// pointer moved since drag-start, in DIP like the window position.
+let dragOrigin = null;
+ipcMain.on('drag-start', () => {
+  if (!win || win.isDestroyed()) return;
+  const [x, y] = win.getPosition();
+  dragOrigin = { x, y };
+});
+ipcMain.on('drag-move', (_e, dx, dy) => {
+  if (!win || win.isDestroyed() || !dragOrigin) return;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  win.setPosition(Math.round(dragOrigin.x + dx), Math.round(dragOrigin.y + dy));
+});
+
 ipcMain.on('close-app', () => app.quit());
 
 app.on('second-instance', () => {

@@ -600,6 +600,15 @@ body.collapsed * {
   animation: none !important;
 }
 
+/* Drag to move (renderer.js): the in-game cards and the folded dot. */
+body.in-game #content {
+  cursor: move;
+}
+body.in-game #content button,
+body.in-game #content .chips {
+  cursor: pointer;
+}
+
 /* ---- In-game card panel (cards-ui.js) ----
    Text size follows the size preset (data-size on #content); card background
    strength follows --card-op. Minimum text size is 12px. */

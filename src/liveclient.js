@@ -68,4 +68,12 @@ async function getPlayerItemIds(riotId) {
   return list.map((i) => i.itemID).filter((id) => id > 0);
 }
 
-module.exports = { getActivePlayer, getPlayerList, getPlayerItemIds };
+// Map of the running game (12 = Howling Abyss: ARAM / 아수라장, 30 = Arena).
+async function getMapNumber() {
+  const s = await get('/liveclientdata/gamestats');
+  const n = s && Number(s.mapNumber);
+  if (!(n > 0)) throw new Error('no map');
+  return n;
+}
+
+module.exports = { getActivePlayer, getPlayerList, getPlayerItemIds, getMapNumber };

@@ -115,11 +115,15 @@ function buildType(ownedClasses, damageType) {
 // build advice: { id, name, price, haste, ult, basic, immobile, attackSpeed }.
 // Attack-speed items are kept too: with 순수주의자 their attack speed is haste.
 // Completed items only (no upgrade path), boots included; one entry per name.
-// 확인 필요: items.json has no map field, so ARAM availability is not checked.
-function parseItemCatalog(items) {
+// items.json has no map field: allowId (optional) keeps only the items sold
+// on the current map (itemsOnMap from Riot's Data Dragon). It is applied
+// before one entry per name is chosen, so a map's own variant of an item
+// (e.g. an ARAM id) is not lost to another map's lower id.
+function parseItemCatalog(items, allowId) {
   const byName = new Map();
   for (const it of items || []) {
     if (!it || !(it.id > 0) || !it.name) continue;
+    if (allowId && !allowId(it.id)) continue;
     if (it.inStore === false || !(it.priceTotal > 0)) continue;
     if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
     if ((it.to || []).length && !isBoots(it)) continue;
@@ -147,6 +151,29 @@ function parseItemCatalog(items) {
     });
   }
   return [...byName.values()];
+}
+
+// Riot Data Dragon item.json -> Set of item ids sold on one map
+// (data[id].maps["12"] === true). Arena-only items (map 30) are left out of
+// an ARAM / 아수라장 (map 12) game this way.
+function itemsOnMap(ddragonItems, mapNumber) {
+  const ids = new Set();
+  const data = (ddragonItems && ddragonItems.data) || {};
+  const key = String(mapNumber);
+  for (const [id, it] of Object.entries(data)) {
+    if (it && it.maps && it.maps[key] === true) ids.add(Number(id));
+  }
+  return ids;
+}
+
+const DDRAGON = 'https://ddragon.leagueoflegends.com';
+
+// Latest Data Dragon item.json (a few hundred KB). Throws when unreachable.
+async function fetchDdragonItems() {
+  const versions = await getJson(DDRAGON + '/api/versions.json');
+  const v = Array.isArray(versions) && versions[0];
+  if (!v || !/^[\w.]+$/.test(v)) throw new Error('no ddragon version');
+  return getJson(DDRAGON + '/cdn/' + v + '/data/en_US/item.json', 10000);
 }
 
 // Sum over the items I own; the same item twice counts once (unique passive).
@@ -268,6 +295,8 @@ module.exports = {
   attackSpeed,
   damageClass,
   buildType,
+  itemsOnMap,
+  fetchDdragonItems,
   sumItemHaste,
   guessImmobileKeys,
   fetchImmobileKeys,

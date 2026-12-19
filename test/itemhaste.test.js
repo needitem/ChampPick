@@ -12,8 +12,8 @@ test('generalHaste reads the stats block in either word order', () => {
 
 test('parseItemCatalog keeps buyable completed haste items, one per name', () => {
   const items = [
-    { id: 3118, name: '악의', priceTotal: 2800, to: [], description: '<stats><attention>20</attention> 스킬 가속</stats><passive>궁극기 가속이 20 증가합니다.</passive>' },
-    { id: 223118, name: '악의', priceTotal: 2800, to: [], description: '<stats><attention>20</attention> 스킬 가속</stats>' },
+    { id: 3118, name: '악의', priceTotal: 2800, from: [3916], to: [], description: '<stats><attention>20</attention> 스킬 가속</stats><passive>궁극기 가속이 20 증가합니다.</passive>' },
+    { id: 223118, name: '악의', priceTotal: 2800, from: [3916], to: [], description: '<stats><attention>20</attention> 스킬 가속</stats>' },
     { id: 3057, name: '광휘의 검', priceTotal: 700, to: [3078], description: '<stats><attention>10</attention> 스킬 가속</stats>' },
     { id: 3158, name: '명석함의 아이오니아 장화', priceTotal: 900, to: [999], categories: ['Boots'], description: '<stats><attention>10</attention> 스킬 가속</stats>' },
     { id: 1, name: '체력 물약', priceTotal: 50, to: [], description: '<stats></stats>' },
@@ -52,7 +52,7 @@ test('attackSpeed reads bonus attack speed from the stats block', () => {
 test('parseItemCatalog keeps attack-speed items for 순수주의자', () => {
   const cat = ih.parseItemCatalog([
     { id: 3006, name: '광전사의 군화', priceTotal: 1100, to: [], categories: ['Boots'], description: '<stats><attention>25%</attention> 공격 속도</stats>' },
-    { id: 3031, name: '무한의 대검', priceTotal: 3450, to: [], description: '<stats>공격력 65</stats>' },
+    { id: 3031, name: '무한의 대검', priceTotal: 3450, from: [1038], to: [], description: '<stats>공격력 65</stats>' },
   ]);
   assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25]]);
 });
@@ -77,7 +77,7 @@ test('buildType follows owned items first, then the champion damage type', () =>
 
 test('parseItemCatalog records the damage class', () => {
   const cat = ih.parseItemCatalog([
-    { id: 3161, name: '쇼진의 창', priceTotal: 3100, to: [], categories: ['Health', 'Damage', 'AbilityHaste'], description: '<stats>스킬 가속 20</stats><passive>기본 스킬 가속이 25 증가합니다.</passive>' },
+    { id: 3161, name: '쇼진의 창', priceTotal: 3100, from: [3044], to: [], categories: ['Health', 'Damage', 'AbilityHaste'], description: '<stats>스킬 가속 20</stats><passive>기본 스킬 가속이 25 증가합니다.</passive>' },
   ]);
   assert.equal(cat[0].dmg, 'ad');
 });
@@ -104,12 +104,22 @@ test('itemsOnMap keeps the items sold on one map', () => {
 test('parseItemCatalog filters by map before choosing one entry per name', () => {
   const desc = '<stats>스킬 가속 <attention>20</attention></stats>';
   const items = [
-    { id: 6697, name: '오만', priceTotal: 3000, to: [], description: desc },
-    { id: 126697, name: '오만', priceTotal: 3000, to: [], description: desc },
-    { id: 447123, name: '조종의 손아귀', priceTotal: 2750, to: [], description: desc },
+    { id: 6697, name: '오만', priceTotal: 3000, from: [1], to: [], description: desc },
+    { id: 126697, name: '오만', priceTotal: 3000, from: [1], to: [], description: desc },
+    { id: 447123, name: '조종의 손아귀', priceTotal: 2750, from: [1], to: [], description: desc },
   ];
   const onMap = new Set([126697]);
   const cat = ih.parseItemCatalog(items, (id) => onMap.has(id));
   assert.deepEqual(cat.map((c) => c.id), [126697]);
   assert.equal(ih.parseItemCatalog(items).length, 2); // no filter: lower id per name
+});
+
+test('parseItemCatalog skips special items with no recipe', () => {
+  const desc = '<stats>스킬 가속 <attention>25</attention></stats>';
+  const items = [
+    { id: 223069, name: '공허의 불길', priceTotal: 6000, from: [], to: [], description: desc },
+    { id: 3177, name: '수호자의 검', priceTotal: 950, from: [], to: [], description: desc },
+    { id: 3003, name: '대천사의 지팡이', priceTotal: 2900, from: [3070, 1058], to: [], description: desc },
+  ];
+  assert.deepEqual(ih.parseItemCatalog(items).map((c) => c.name).sort(), ['대천사의 지팡이', '수호자의 검']);
 });

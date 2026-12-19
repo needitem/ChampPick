@@ -119,6 +119,8 @@ function buildType(ownedClasses, damageType) {
 // on the current map (itemsOnMap from Riot's Data Dragon). It is applied
 // before one entry per name is chosen, so a map's own variant of an item
 // (e.g. an ARAM id) is not lost to another map's lower id.
+const SPECIAL_PRICE = 2000;
+
 function parseItemCatalog(items, allowId) {
   const byName = new Map();
   for (const it of items || []) {
@@ -127,6 +129,10 @@ function parseItemCatalog(items, allowId) {
     if (it.inStore === false || !(it.priceTotal > 0)) continue;
     if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
     if ((it.to || []).length && !isBoots(it)) continue;
+    // Special items with no recipe (공허의 불길, 궁극의 히드라, 황금 뒤집개 at
+    // 2500-6000 g) are not in the normal shop although Data Dragon lists
+    // them as purchasable. Starter items with no recipe cost far less.
+    if (!(it.from || []).length && it.priceTotal >= SPECIAL_PRICE) continue;
     const text = plain(it.description);
     const eff = { haste: generalHaste(it.description), attackSpeed: attackSpeed(it.description) };
     for (const [k, re] of Object.entries(PATTERNS)) {

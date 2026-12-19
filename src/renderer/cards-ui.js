@@ -66,6 +66,8 @@ function goalCard(s) {
     const what = p.target && next.best.required < p.best.required ? '가장 쉬운 조합 ' : '다른 조합 ';
     html.push('<div class="c-dim">' + what + esc(next.keyA + '·' + next.keyB) + ' ' + (shortOf(s, next) ? '부족 ' + esc(shortOf(s, next)) : '가능') + '</div>');
   }
+  // pick the pair to loop right here (kept per champion)
+  html.push(targetRowHtml(s));
   html.push('</section>');
   return html.join('');
 }
@@ -112,7 +114,7 @@ function augCard(s) {
 function editorHtml(s) {
   if (!cardEditOpen) return '';
   const ov = s.overlay || {};
-  const html = ['<section class="card editor">', targetRowHtml(s), augRowsHtml(s)];
+  const html = ['<section class="card editor">', augRowsHtml(s)];
   const lines = mechLines(s.mech);
   if (lines.length) {
     html.push('<div class="ed-notes">');
@@ -136,11 +138,15 @@ function targetRowHtml(s) {
   const pairs = (s.pairs || []).slice().sort((a, b) => keyOrder(a) - keyOrder(b));
   if (!pairs.length) return '';
   const cur = s.targetPair || '';
-  const html = ['<div class="ed-row ed-target"><span class="aug-label" title="고른 조합은 이 챔피언에 계속 적용">목표</span>'];
+  const html = ['<div class="ed-row ed-target"><span class="aug-label" title="고른 조합은 이 챔피언에 계속 적용">조합</span>'];
   html.push('<button class="aug' + (cur ? '' : ' on') + '" data-target="">자동</button>');
   for (const p of pairs) {
     const k = p.keyA + '+' + p.keyB;
-    html.push('<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '">' + esc(p.keyA + '·' + p.keyB) + '</button>');
+    const short = shortOf(s, p);
+    html.push(
+      '<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '" title="' + (short ? '가속 ' + esc(short) + ' 부족' : '지금 무한쿨') + '">' +
+        esc(p.keyA + '·' + p.keyB) + '</button>'
+    );
   }
   html.push('</div>');
   return html.join('');

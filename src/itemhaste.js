@@ -73,6 +73,37 @@ function isBoots(it) {
   return (it.categories || []).includes('Boots');
 }
 
+// Damage kind of an item from its store categories:
+//   'ap' (SpellDamage), 'ad' (Damage / CriticalStrike / ArmorPenetration),
+//   'mixed' (both), 'none' (tank / utility / boots).
+function damageClass(categories) {
+  const c = categories || [];
+  const ap = c.includes('SpellDamage');
+  const ad = c.includes('Damage') || c.includes('CriticalStrike') || c.includes('ArmorPenetration');
+  if (ap && ad) return 'mixed';
+  if (ap) return 'ap';
+  if (ad) return 'ad';
+  return 'none';
+}
+
+// What I am building: 'ap', 'ad' or '' (unknown / both). Owned items decide
+// first (an AP Neeko or an AD Ezreal), the champion's damage type otherwise.
+//   ownedClasses: damageClass() of each item held
+//   damageType:   LCU champion tacticalInfo.damageType (kMagic / kPhysical / kMixed)
+function buildType(ownedClasses, damageType) {
+  let ap = 0;
+  let ad = 0;
+  for (const c of ownedClasses || []) {
+    if (c === 'ap') ap++;
+    else if (c === 'ad') ad++;
+  }
+  if (ap > ad) return 'ap';
+  if (ad > ap) return 'ad';
+  if (damageType === 'kMagic') return 'ap';
+  if (damageType === 'kPhysical') return 'ad';
+  return '';
+}
+
 // Buyable items that add any haste the archmage math cares about, for the
 // build advice: { id, name, price, haste, ult, basic, immobile, attackSpeed }.
 // Attack-speed items are kept too: with 순수주의자 their attack speed is haste.
@@ -103,6 +134,7 @@ function parseItemCatalog(items) {
       basic: eff.basic || 0,
       immobile: eff.immobile || 0,
       attackSpeed: eff.attackSpeed || 0,
+      dmg: damageClass(it.categories),
     });
   }
   return [...byName.values()];
@@ -225,6 +257,8 @@ module.exports = {
   parseItemCatalog,
   generalHaste,
   attackSpeed,
+  damageClass,
+  buildType,
   sumItemHaste,
   guessImmobileKeys,
   fetchImmobileKeys,

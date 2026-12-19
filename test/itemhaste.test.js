@@ -56,3 +56,28 @@ test('parseItemCatalog keeps attack-speed items for 순수주의자', () => {
   ]);
   assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25]]);
 });
+
+test('damageClass sorts items by their store categories', () => {
+  assert.equal(ih.damageClass(['Health', 'Damage', 'AbilityHaste']), 'ad'); // 쇼진의 창
+  assert.equal(ih.damageClass(['CriticalStrike', 'AttackSpeed']), 'ad');
+  assert.equal(ih.damageClass(['SpellDamage', 'Mana', 'AbilityHaste']), 'ap'); // 악의
+  assert.equal(ih.damageClass(['Damage', 'AttackSpeed', 'SpellDamage', 'OnHit']), 'mixed');
+  assert.equal(ih.damageClass(['Health', 'Armor', 'AbilityHaste']), 'none');
+  assert.equal(ih.damageClass(undefined), 'none');
+});
+
+test('buildType follows owned items first, then the champion damage type', () => {
+  assert.equal(ih.buildType(['ap', 'ap', 'none'], 'kPhysical'), 'ap');
+  assert.equal(ih.buildType(['ad', 'none'], 'kMagic'), 'ad');
+  assert.equal(ih.buildType([], 'kMagic'), 'ap');
+  assert.equal(ih.buildType(['none'], 'kPhysical'), 'ad');
+  assert.equal(ih.buildType(['ap', 'ad'], 'kMixed'), '');
+  assert.equal(ih.buildType([], undefined), '');
+});
+
+test('parseItemCatalog records the damage class', () => {
+  const cat = ih.parseItemCatalog([
+    { id: 3161, name: '쇼진의 창', priceTotal: 3100, to: [], categories: ['Health', 'Damage', 'AbilityHaste'], description: '<stats>스킬 가속 20</stats><passive>기본 스킬 가속이 25 증가합니다.</passive>' },
+  ]);
+  assert.equal(cat[0].dmg, 'ad');
+});

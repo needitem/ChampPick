@@ -10,6 +10,7 @@ const { getCredentials, request } = require('./lcu');
 app.disableHardwareAcceleration();
 const liveclient = require('./liveclient');
 const itemhaste = require('./itemhaste');
+const { createItemData } = require('./itemdata');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
@@ -17,6 +18,7 @@ const holdkey = require('./holdkey');
 const mechanics = require('./mechanics');
 const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
 const { strategyTips } = require('./strategy');
+const { buildProfile } = require('./suit');
 
 // One overlay at a time: a second copy would double every automatic swap.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -573,60 +575,11 @@ function resolveMyChampionId(activePlayer, players) {
   return 0;
 }
 
-// Parsed once from the client's item data (a few MB):
-//   effects: item id -> skill-specific haste (owned items)
-//   catalog: buyable haste items for the build advice
-//   names:   item id -> name
-// The catalog only holds items sold on the current map (Data Dragon maps);
-// if Data Dragon cannot be reached it is unfiltered (partial) and the whole
-// load is tried again after ITEM_RETRY_MS.
-// A failed fetch is retried after ITEM_RETRY_MS, not on every 2 s poll.
-const ITEM_RETRY_MS = 30 * 1000;
-let itemData = null;
-let itemDataFailedAt = 0;
-const EMPTY_ITEM_DATA = { effects: new Map(), catalog: [], names: new Map(), classes: new Map(), info: new Map() };
-async function getItemData(mapNumber) {
-  if (itemData && itemData.map === mapNumber && !(itemData.partial && Date.now() - itemData.at >= ITEM_RETRY_MS)) {
-    return itemData;
-  }
-  if (!itemData && Date.now() - itemDataFailedAt < ITEM_RETRY_MS) return EMPTY_ITEM_DATA;
-  try {
-    const [items, onMap] = await Promise.all([
-      request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 }),
-      mapNumber
-        ? itemhaste
-            .fetchDdragonItems()
-            .then((dd) => itemhaste.itemsOnMap(dd, mapNumber))
-            .catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    const allow = onMap && onMap.size ? (id) => onMap.has(id) : null;
-    itemData = {
-      map: mapNumber,
-      partial: !allow,
-      at: Date.now(),
-      effects: itemhaste.parseItemEffects(items),
-      catalog: itemhaste.parseItemCatalog(items, allow),
-      names: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, i.name])),
-      // item id -> 'ap' / 'ad' / 'mixed' / 'none', to tell what I am building
-      classes: new Map((items || []).filter((i) => i && i.id > 0).map((i) => [i.id, itemhaste.damageClass(i.categories)])),
-      // item id -> { name, boots, mana } for the strategy tips
-      info: new Map(
-        (items || [])
-          .filter((i) => i && i.id > 0)
-          .map((i) => {
-            const cat = i.categories || [];
-            return [i.id, { name: i.name, boots: cat.includes('Boots'), mana: cat.includes('Mana') }];
-          })
-      ),
-    };
-  } catch (e) {
-    itemDataFailedAt = Date.now();
-    if (itemData) itemData.at = Date.now(); // next refresh try after ITEM_RETRY_MS
-    return itemData || EMPTY_ITEM_DATA; // keep the last good data on a failed refresh
-  }
-  return itemData;
-}
+// Haste items of the client and of the current map's shop (itemdata.js).
+const itemData = createItemData({
+  fetchItems: () => request(creds, 'GET', '/lol-game-data/assets/v1/items.json', null, { timeout: 10000 }),
+  fetchShop: () => itemhaste.fetchDdragonItems(),
+});
 
 // My current item ids; falls back to the (heavier) playerlist.
 async function getMyItemIds(activePlayer) {
@@ -708,7 +661,10 @@ async function buildGameState() {
       })
       .catch(() => {});
   }
-  const { championId, champion } = liveGame;
+  // The game can end (or the client close) during the awaits below, when a
+  // button press runs this beside the poll loop: then there is nothing to show.
+  const game = liveGame;
+  const { championId, champion } = game;
 
   const haste = activePlayer.championStats.abilityHaste || 0;
   const ab = activePlayer.abilities || {};
@@ -721,8 +677,10 @@ async function buildGameState() {
     } catch (e) {
       /* keep going with the last known items */
     }
+    if (!game.map) game.map = await liveclient.getMapNumber().catch(() => 0);
   }
-  const data = await getItemData(liveGame.map);
+  const data = await itemData.get(game.map);
+  if (liveGame !== game || !creds) return null;
   const items = {
     ...itemhaste.sumItemHaste(itemIds, data.effects),
     ...liveGame.traits,
@@ -740,16 +698,14 @@ async function buildGameState() {
     itemIds.join(','), // any item can change the AP / AD build the advice follows
     JSON.stringify(settings.get().overlay),
     settings.get().holdKey,
-    data.catalog.length, // advice refreshes once the item catalog has loaded
+    data.version, // advice refreshes once the item catalog has loaded
   ].join('|');
   if (key === liveGame.key) return 'unchanged';
   liveGame.key = key;
 
   const { reduction, rows } = computeAll(champion, activePlayer.abilities, haste, gameMods, items);
-  const build = itemhaste.buildType(
-    itemIds.map((id) => data.classes.get(id)),
-    champion.tacticalInfo && champion.tacticalInfo.damageType
-  );
+  const owned = itemIds.map((id) => data.info.get(id)).filter(Boolean);
+  const profile = buildProfile(champion, owned);
   // Cheap (a few hundred formula evaluations) and only run when the key changed.
   const advice = adviseBuild({
     champion,
@@ -758,9 +714,10 @@ async function buildGameState() {
     mods: gameMods,
     items,
     catalog: data.catalog,
-    ownedNames: itemIds.map((id) => data.names.get(id)).filter(Boolean),
+    owned,
+    info: data.info,
     target,
-    build,
+    profile,
   });
   const pairs = orderPairs(computePairs(rows, haste, gameMods), target);
   const strategy = strategyTips({
@@ -768,9 +725,10 @@ async function buildGameState() {
     levels: Object.fromEntries(['Q', 'W', 'E', 'R'].map((k) => [k, (ab[k] && ab[k].abilityLevel) || 0])),
     shortfall: advice && advice.base ? advice.base.shortfall : null,
     immobileKeys: liveGame.traits.immobileKeys,
-    build,
+    profile,
+    items: advice ? advice.items : [],
     catalog: data.catalog,
-    owned: itemIds.map((id) => data.info.get(id)).filter(Boolean),
+    owned,
     resourceType: activePlayer.championStats.resourceType,
   });
   return {

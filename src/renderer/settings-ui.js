@@ -24,6 +24,7 @@ async function openSettings() {
 
 async function saveSettings(patch) {
   cfg.settings = await window.champpick.setSettings(patch);
+  if (!settingsOpen) return; // closed meanwhile (a game started)
   renderSettings();
 }
 

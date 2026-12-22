@@ -21,6 +21,12 @@ let settingsOpen = false;
 
 window.champpick.onState((s) => {
   lastState = s;
+  // A game started with the settings open: show the panel. The gear is hidden
+  // in game, so the settings could not be closed there.
+  if (settingsOpen && s.status === 'in-game') {
+    settingsOpen = false;
+    document.getElementById('gear').classList.remove('active');
+  }
   if (!settingsOpen) render(s);
 });
 

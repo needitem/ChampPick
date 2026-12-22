@@ -1,5 +1,7 @@
 'use strict';
 
+const { suitTier } = require('./suit');
+
 // General archmage (대마법사) strategy for the in-game panel: a few short
 // rules derived from the current goal pair, build and items, not from any
 // champion-specific guide. Item names come from the client's item catalog,
@@ -7,7 +9,7 @@
 //
 // Rules, most important first:
 //   1. level the two loop skills to the levels where their cooldowns match
-//   2. buy the haste kind that the pair can use: ultimate / CC / basic / general
+//   2. the next item: the same one as the 다음 구매 card, with the reason
 //   3. boots with haste, if no boots yet
 //   4. a mana item, if the champion uses mana and has none
 //   5. 유레카 for AP builds (augment, AP -> haste)
@@ -16,49 +18,37 @@
 
 const MAX_TIPS = 5;
 
-function fitsBuild(dmg, build) {
-  if (build === 'ap') return dmg !== 'ad';
-  if (build === 'ad') return dmg !== 'ap';
-  return true;
-}
-
-// How well an item's damage kind matches the build: same kind first (an AP
-// item for an AP build), then mixed, then tank / utility.
-function classRank(dmg, build) {
-  if (!build) return 0;
-  if (dmg === build) return 2;
-  if (dmg === 'mixed') return 1;
-  return 0;
-}
-
-// Best catalog item for one value (ult, immobile, basic, haste), not owned,
-// fitting the build: best damage-kind match, then the bigger value, then the
-// cheaper one.
-function pick(catalog, owned, build, value, extra) {
-  let best = null;
-  let bestKey = null;
+// Best catalog item by haste that suits the champion and is not held: better
+// suit first, then more haste, then cheaper.
+function pick(catalog, owned, profile, filter) {
+  const list = [];
   for (const c of catalog || []) {
-    if (owned.has(c.name) || !fitsBuild(c.dmg, build)) continue;
-    if (extra && !extra(c)) continue;
-    const v = c[value] || 0;
-    if (!(v > 0)) continue;
-    const key = [classRank(c.dmg, build), v, -(c.price || 0)];
-    if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && key[2] > bestKey[2])))) {
-      best = c;
-      bestKey = key;
-    }
+    const tier = suitTier(c, profile);
+    if (tier === null || owned.has(c.name) || !(c.haste > 0) || !filter(c)) continue;
+    list.push({ c, tier });
   }
-  return best;
+  list.sort((a, b) => a.tier - b.tier || b.c.haste - a.c.haste || (a.c.price || 0) - (b.c.price || 0));
+  return list.length ? list[0].c : null;
+}
+
+// Why this item: the skill haste of the goal pair it raises.
+function hasteKind(c, keys, immobileKeys) {
+  if (c.ult && keys.includes('R')) return '궁 가속';
+  if (c.immobile && keys.some((k) => immobileKeys.includes(k))) return 'CC 스킬 가속';
+  if (c.basic && keys.some((k) => k !== 'R')) return '기본 스킬 가속';
+  return '스킬 가속';
 }
 
 // state:
-//   pair:          the goal pair (pairs[0]): { keyA, keyB, best: { levelA, levelB } }
+//   pair:          the goal pair (pairs[0]): { keyA, keyB, best: { levelA, levelB },
+//                  current: { met } } (met: loops at the current skill levels)
 //   levels:        current skill levels { Q, W, E, R }
-//   shortfall:     haste still missing for the pair (0 = loop works)
+//   shortfall:     haste still missing at the best skill levels (0 = enough haste)
 //   immobileKeys:  skills with crowd control (제국의 명령 counts for them)
-//   build:         'ap' / 'ad' / ''
+//   profile:       suit.buildProfile()
+//   items:         adviseBuild().items, best first
 //   catalog:       itemhaste.parseItemCatalog() entries
-//   owned:         [{ name, boots, mana }] items held
+//   owned:         [{ name, base, boots, mana }] items held (itemhaste.itemInfo)
 //   resourceType:  live API championStats.resourceType ('MANA', 'ENERGY' ...)
 function strategyTips(state) {
   const s = state || {};
@@ -68,8 +58,8 @@ function strategyTips(state) {
   const keys = [p.keyA, p.keyB];
   const lv = s.levels || {};
   const ownedList = s.owned || [];
-  const owned = new Set(ownedList.map((o) => o.name));
-  const build = s.build || '';
+  const owned = new Set(ownedList.flatMap((o) => [o.name, o.base]).filter(Boolean));
+  const profile = s.profile || {};
 
   // 1. skill points
   const targetA = p.best && p.best.levelA;
@@ -82,45 +72,33 @@ function strategyTips(state) {
   }
 
   if (s.shortfall === 0) {
-    tips.push({ kind: 'done', text: '무한쿨 완성: 이제 피해·생존 아이템', cls: 'ok' });
+    const met = !!(p.current && p.current.met);
+    tips.push(
+      met
+        ? { kind: 'done', text: '무한쿨 완성: 이제 피해·생존 아이템', cls: 'ok' }
+        : { kind: 'levels', text: '가속은 충분: 스킬 레벨만 올리면 무한쿨' }
+    );
   } else {
-    // 2. which haste the pair can use
-    const imm = s.immobileKeys || [];
-    let item = null;
-    let what = '';
-    if (keys.includes('R')) {
-      item = pick(s.catalog, owned, build, 'ult');
-      what = '궁 가속';
-    }
-    if (!item && keys.some((k) => imm.includes(k))) {
-      item = pick(s.catalog, owned, build, 'immobile');
-      what = 'CC 스킬 가속';
-    }
-    if (!item && !keys.includes('R')) {
-      item = pick(s.catalog, owned, build, 'basic');
-      what = '기본 스킬 가속';
-    }
-    if (item) {
-      tips.push({ kind: 'item', text: what + ' 먼저: ' + item.name });
-    } else {
-      const g = pick(s.catalog, owned, build, 'haste', (c) => !c.boots);
-      tips.push({ kind: 'item', text: '일반 스킬 가속 아이템 위주' + (g ? ': ' + g.name : '') });
+    // 2. the next item
+    const next = (s.items || []).map((x) => (s.catalog || []).find((c) => c.id === x.id)).find((c) => c && !c.boots);
+    if (next) {
+      tips.push({ kind: 'item', text: hasteKind(next, keys, s.immobileKeys || []) + ' 먼저: ' + next.name });
     }
 
     // 3. boots
     if (!ownedList.some((o) => o.boots)) {
-      const b = pick(s.catalog, owned, build, 'haste', (c) => c.boots);
+      const b = pick(s.catalog, owned, profile, (c) => c.boots);
       if (b) tips.push({ kind: 'boots', text: '신발: ' + b.name + ' (가속 ' + b.haste + ')' });
     }
 
     // 4. mana
-    if (s.resourceType === 'MANA' && !ownedList.some((o) => o.mana)) {
-      const m = pick(s.catalog, owned, build, 'haste', (c) => c.mana && !c.boots);
+    if (s.resourceType === 'MANA' && !ownedList.some((o) => o.mana) && !(next && next.mana)) {
+      const m = pick(s.catalog, owned, profile, (c) => c.mana && !c.boots);
       tips.push({ kind: 'mana', text: '마나: 루프는 마나를 많이 씀' + (m ? ' → ' + m.name : '') });
     }
 
     // 5. augment
-    if (build === 'ap') tips.push({ kind: 'augment', text: '증강: AP면 유레카(주문력 → 스킬 가속)' });
+    if (profile.build === 'ap') tips.push({ kind: 'augment', text: '증강: AP면 유레카(주문력 → 스킬 가속)' });
   }
 
   // 6. randomness

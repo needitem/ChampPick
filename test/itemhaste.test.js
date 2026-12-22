@@ -57,41 +57,17 @@ test('parseItemCatalog keeps attack-speed items for 순수주의자', () => {
   assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25]]);
 });
 
-test('damageClass sorts items by their store categories', () => {
-  assert.equal(ih.damageClass(['Health', 'Damage', 'AbilityHaste']), 'ad'); // 쇼진의 창
-  assert.equal(ih.damageClass(['CriticalStrike', 'AttackSpeed']), 'ad');
-  assert.equal(ih.damageClass(['SpellDamage', 'Mana', 'AbilityHaste']), 'ap'); // 악의
-  assert.equal(ih.damageClass(['Damage', 'AttackSpeed', 'SpellDamage', 'OnHit']), 'mixed');
-  assert.equal(ih.damageClass(['Health', 'Armor', 'AbilityHaste']), 'none');
-  assert.equal(ih.damageClass(undefined), 'none');
-});
-
-test('buildType follows owned items first, then the champion damage type', () => {
-  assert.equal(ih.buildType(['ap', 'ap', 'none'], 'kPhysical'), 'ap');
-  assert.equal(ih.buildType(['ad', 'none'], 'kMagic'), 'ad');
-  assert.equal(ih.buildType([], 'kMagic'), 'ap');
-  assert.equal(ih.buildType(['none'], 'kPhysical'), 'ad');
-  assert.equal(ih.buildType(['ap', 'ad'], 'kMixed'), '');
-  assert.equal(ih.buildType([], undefined), '');
-});
-
-test('parseItemCatalog records the damage class', () => {
+test('parseItemCatalog records what the item is for', () => {
   const cat = ih.parseItemCatalog([
     { id: 3161, name: '쇼진의 창', priceTotal: 3100, from: [3044], to: [], categories: ['Health', 'Damage', 'AbilityHaste'], description: '<stats>스킬 가속 20</stats><passive>기본 스킬 가속이 25 증가합니다.</passive>' },
   ]);
-  assert.equal(cat[0].dmg, 'ad');
+  assert.equal(cat[0].kind, 'bruiser');
 });
 
 test('generalHaste reads the haste line, not a number from the line before', () => {
   const frozenHeart = '<mainText><stats>방어력 <attention> 75</attention><br>마나 <attention> 400</attention><br>스킬 가속 <attention> 20</attention></stats><br><br><passive>혹한의 포옹</passive></mainText>';
   assert.equal(ih.generalHaste(frozenHeart), 20);
   assert.equal(ih.generalHaste('<stats>주문력 <attention>90</attention><br>마나 <attention>300</attention></stats>'), 0);
-});
-
-test('damageClass counts attack-speed items as AD, boots aside', () => {
-  assert.equal(ih.damageClass(['AttackSpeed', 'CooldownReduction', 'OnHit']), 'ad'); // 서풍
-  assert.equal(ih.damageClass(['AttackSpeed', 'Boots']), 'none'); // 광전사의 군화
-  assert.equal(ih.damageClass(['AttackSpeed', 'SpellDamage', 'OnHit']), 'mixed'); // 내셔의 이빨
 });
 
 test('itemsOnMap keeps the items sold on one map', () => {
@@ -122,4 +98,16 @@ test('parseItemCatalog skips special items with no recipe', () => {
     { id: 3003, name: '대천사의 지팡이', priceTotal: 2900, from: [3070, 1058], to: [], description: desc },
   ];
   assert.deepEqual(ih.parseItemCatalog(items).map((c) => c.name).sort(), ['대천사의 지팡이', '수호자의 검']);
+});
+test('itemInfo: transformed items and finished boots', () => {
+  const info = ih.itemInfo([
+    { id: 3003, name: '대천사의 지팡이', priceTotal: 2900, categories: ['Mana'] },
+    { id: 3040, name: '대천사의 포옹', priceTotal: 2900, specialRecipe: 3003, categories: ['Mana'] },
+    { id: 1001, name: '장화', priceTotal: 300, categories: ['Boots'] },
+    { id: 3020, name: '마법사의 신발', priceTotal: 1100, categories: ['Boots'] },
+  ]);
+  assert.equal(info.get(3040).base, '대천사의 지팡이');
+  assert.equal(info.get(3003).base, '');
+  assert.equal(info.get(1001).boots, false);
+  assert.equal(info.get(3020).boots, true);
 });

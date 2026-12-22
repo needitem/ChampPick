@@ -40,6 +40,18 @@ function shortOf(s, p) {
   return Math.max(0, Math.ceil(p.best.required - (s.abilityHaste || 0)));
 }
 
+// Loops right now, at the current skill levels. Enough haste alone is not it:
+// shortOf() is measured at the best levels still to be reached.
+function loopsNow(p) {
+  return !!(p.current && p.current.met);
+}
+
+// "부족 30" / "레벨 부족" / "가능"
+function pairStatus(s, p) {
+  const short = shortOf(s, p);
+  return short ? '부족 ' + short : loopsNow(p) ? '가능' : '레벨 부족';
+}
+
 function goalCard(s) {
   const pairs = s.pairs || [];
   if (!pairs.length) {
@@ -47,16 +59,17 @@ function goalCard(s) {
   }
   const p = pairs[0];
   const short = shortOf(s, p);
+  const now = !short && loopsNow(p);
   const name = p.keyA + '·' + p.keyB;
-  const html = ['<section class="card goal' + (short ? '' : ' done') + '">'];
+  const html = ['<section class="card goal' + (now ? ' done' : '') + '">'];
   html.push(
-    '<div class="c-label">' + esc(name) + (short ? ' 무한쿨까지' : ' 무한쿨') +
+    '<div class="c-label">' + esc(name) + (now ? ' 무한쿨' : ' 무한쿨까지') +
       (p.target ? '<span class="c-pin">고정</span>' : '') + '</div>'
   );
   html.push(
     short
       ? '<div class="c-big">' + esc(short) + '<small>가속 부족</small></div>'
-      : '<div class="c-big">가능<small>지금 가속 ' + esc(Math.round(s.abilityHaste || 0)) + '</small></div>'
+      : '<div class="c-big">' + (now ? '가능' : '레벨') + '<small>' + (now ? '' : '부족 · ') + '지금 가속 ' + esc(Math.round(s.abilityHaste || 0)) + '</small></div>'
   );
   html.push('<div class="c-bar"><span></span></div>');
   html.push('<div class="c-sub">' + esc(levelTodo(s, p)) + '</div>');
@@ -64,7 +77,7 @@ function goalCard(s) {
   if (next) {
     // with a fixed goal that is not the easiest, pairs[1] is the easiest pair
     const what = p.target && next.best.required < p.best.required ? '가장 쉬운 조합 ' : '다른 조합 ';
-    html.push('<div class="c-dim">' + what + esc(next.keyA + '·' + next.keyB) + ' ' + (shortOf(s, next) ? '부족 ' + esc(shortOf(s, next)) : '가능') + '</div>');
+    html.push('<div class="c-dim">' + what + esc(next.keyA + '·' + next.keyB) + ' ' + esc(pairStatus(s, next)) + '</div>');
   }
   // pick the pair to loop right here (kept per champion)
   html.push(targetRowHtml(s));
@@ -86,14 +99,14 @@ function nextCard(s) {
   for (const x of items) {
     html.push(
       '<div class="c-row"><span class="c-name">' + esc(x.name) + asTag(x) + '</span>' +
-        '<span class="c-after' + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '가능') + '</span></div>'
+        '<span class="c-after' + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '충분') + '</span></div>'
     );
   }
   const aug = (a.augments || [])[0];
   if (aug) {
     html.push(
       '<div class="c-row c-aug"><span class="c-name">증강 ' + esc(aug.name) + '</span>' +
-        '<span class="c-after' + (aug.shortfall ? '' : ' ok') + '">→ ' + (aug.shortfall ? esc(aug.shortfall) : '가능') + '</span></div>'
+        '<span class="c-after' + (aug.shortfall ? '' : ' ok') + '">→ ' + (aug.shortfall ? esc(aug.shortfall) : '충분') + '</span></div>'
     );
   }
   html.push('</section>');
@@ -157,7 +170,7 @@ function targetRowHtml(s) {
     const k = p.keyA + '+' + p.keyB;
     const short = shortOf(s, p);
     html.push(
-      '<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '" title="' + (short ? '가속 ' + esc(short) + ' 부족' : '지금 무한쿨') + '">' +
+      '<button class="aug' + (cur === k ? ' on' : '') + '" data-target="' + esc(k) + '" title="' + (short ? '가속 ' + esc(short) + ' 부족' : loopsNow(p) ? '지금 무한쿨' : '가속은 충분, 스킬 레벨 부족') + '">' +
         esc(p.keyA + '·' + p.keyB) + '</button>'
     );
   }
@@ -184,11 +197,12 @@ function miniHtml(s) {
   }
   const p = pairs[0];
   const short = shortOf(s, p);
+  const now = !short && loopsNow(p);
   const name = p.keyA + '·' + p.keyB + (p.target ? ' 고정' : '');
-  const html = ['<section class="mini' + (short ? '' : ' done') + '" id="mini-open">'];
+  const html = ['<section class="mini' + (now ? ' done' : '') + '" id="mini-open">'];
   html.push(
-    '<div class="m-top"><span class="m-num">' + (short ? esc(short) : '가능') + '</span>' +
-      '<span class="m-cap">' + esc(name) + '<br>' + (short ? '남은 가속' : '무한쿨') + '</span></div>'
+    '<div class="m-top"><span class="m-num">' + (short ? esc(short) : now ? '가능' : '레벨') + '</span>' +
+      '<span class="m-cap">' + esc(name) + '<br>' + (short ? '남은 가속' : now ? '무한쿨' : esc(levelTodo(s, p))) + '</span></div>'
   );
   if (short) {
     const items = ((s.advice && s.advice.items) || []).slice(0, 2);
@@ -197,7 +211,7 @@ function miniHtml(s) {
     for (const x of items) {
       html.push(
         '<div class="m-item"><span class="m-name">' + esc(x.name) + asTag(x) + '</span>' +
-          '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 가능') + '</span></div>'
+          '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 충분') + '</span></div>'
       );
     }
     html.push('</div>');

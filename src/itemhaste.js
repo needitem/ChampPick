@@ -2,6 +2,7 @@
 
 const https = require('https');
 const { delaysFromBin, castTimesFromBin } = require('./mechanics');
+const { itemKind } = require('./suit');
 
 // Skill-specific haste from items, read from the client's own item data so
 // values follow the current patch. The live API's general ability haste does
@@ -74,41 +75,14 @@ function attackSpeed(description) {
   return b ? parseFloat(b[1]) : 0;
 }
 
+// Mana, or getting it back (정수 약탈자).
+function givesMana(it) {
+  const c = it.categories || [];
+  return c.includes('Mana') || c.includes('ManaRegen');
+}
+
 function isBoots(it) {
   return (it.categories || []).includes('Boots');
-}
-
-// Damage kind of an item from its store categories:
-//   'ap' (SpellDamage), 'ad' (Damage / CriticalStrike / ArmorPenetration /
-//   AttackSpeed, boots aside), 'mixed' (both), 'none' (tank / utility / boots).
-function damageClass(categories) {
-  const c = categories || [];
-  const ap = c.includes('SpellDamage');
-  const ad =
-    c.includes('Damage') || c.includes('CriticalStrike') || c.includes('ArmorPenetration') ||
-    (c.includes('AttackSpeed') && !c.includes('Boots'));
-  if (ap && ad) return 'mixed';
-  if (ap) return 'ap';
-  if (ad) return 'ad';
-  return 'none';
-}
-
-// What I am building: 'ap', 'ad' or '' (unknown / both). Owned items decide
-// first (an AP Neeko or an AD Ezreal), the champion's damage type otherwise.
-//   ownedClasses: damageClass() of each item held
-//   damageType:   LCU champion tacticalInfo.damageType (kMagic / kPhysical / kMixed)
-function buildType(ownedClasses, damageType) {
-  let ap = 0;
-  let ad = 0;
-  for (const c of ownedClasses || []) {
-    if (c === 'ap') ap++;
-    else if (c === 'ad') ad++;
-  }
-  if (ap > ad) return 'ap';
-  if (ad > ap) return 'ad';
-  if (damageType === 'kMagic') return 'ap';
-  if (damageType === 'kPhysical') return 'ad';
-  return '';
 }
 
 // Buyable items that add any haste the archmage math cares about, for the
@@ -119,13 +93,17 @@ function buildType(ownedClasses, damageType) {
 // on the current map (itemsOnMap from Riot's Data Dragon). It is applied
 // before one entry per name is chosen, so a map's own variant of an item
 // (e.g. an ARAM id) is not lost to another map's lower id.
+function parseItemCatalog(items, allowId) {
+  return onePerName(catalogCandidates(items), allowId);
+}
+
 const SPECIAL_PRICE = 2000;
 
-function parseItemCatalog(items, allowId) {
-  const byName = new Map();
+// Every catalog entry before the map filter and the one-per-name choice.
+function catalogCandidates(items) {
+  const out = [];
   for (const it of items || []) {
     if (!it || !(it.id > 0) || !it.name) continue;
-    if (allowId && !allowId(it.id)) continue;
     if (it.inStore === false || !(it.priceTotal > 0)) continue;
     if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
     if ((it.to || []).length && !isBoots(it)) continue;
@@ -140,9 +118,7 @@ function parseItemCatalog(items, allowId) {
       if (m) eff[k] = parseInt(m[1], 10);
     }
     if (!eff.haste && !eff.ult && !eff.basic && !eff.immobile && !eff.attackSpeed) continue;
-    const prev = byName.get(it.name);
-    if (prev && prev.id < it.id) continue;
-    byName.set(it.name, {
+    out.push({
       id: it.id,
       name: it.name,
       price: it.priceTotal,
@@ -151,12 +127,53 @@ function parseItemCatalog(items, allowId) {
       basic: eff.basic || 0,
       immobile: eff.immobile || 0,
       attackSpeed: eff.attackSpeed || 0,
-      dmg: damageClass(it.categories),
+      kind: itemKind(it.categories, it.description, !!(eff.ult || eff.basic || eff.immobile)),
       boots: isBoots(it),
-      mana: (it.categories || []).includes('Mana'),
+      mana: givesMana(it),
+      from: it.from || [],
     });
   }
+  return out;
+}
+
+function onePerName(entries, allowId) {
+  const byName = new Map();
+  for (const c of entries) {
+    if (allowId && !allowId(c.id)) continue;
+    const prev = byName.get(c.name);
+    if (!prev || c.id < prev.id) byName.set(c.name, c);
+  }
   return [...byName.values()];
+}
+
+// The plain 장화 (300 g) still has to be upgraded, so it does not count as
+// having boots.
+const BASIC_BOOTS_PRICE = 500;
+
+// item id -> { id, name, base, boots, mana, haste, kind, price, from } for
+// items I may hold.
+//   base:  name of the shop item it was transformed from (대천사의 포옹 <-
+//          대천사의 지팡이): owning one means owning the other. '' if none.
+//   boots: finished boots
+function itemInfo(items) {
+  const list = (items || []).filter((i) => i && i.id > 0);
+  const nameOf = new Map(list.map((i) => [i.id, i.name]));
+  return new Map(
+    list.map((i) => [
+      i.id,
+      {
+        id: i.id,
+        name: i.name,
+        base: (i.specialRecipe > 0 && nameOf.get(i.specialRecipe)) || '',
+        boots: isBoots(i) && i.priceTotal > BASIC_BOOTS_PRICE,
+        mana: givesMana(i),
+        haste: generalHaste(i.description),
+        kind: itemKind(i.categories, i.description, Object.values(PATTERNS).some((re) => re.test(plain(i.description)))),
+        price: i.priceTotal || 0,
+        from: i.from || [],
+      },
+    ])
+  );
 }
 
 // Riot Data Dragon item.json -> Set of item ids sold on one map
@@ -297,10 +314,11 @@ function guessImmobileKeys(champion) {
 module.exports = {
   parseItemEffects,
   parseItemCatalog,
+  catalogCandidates,
+  onePerName,
+  itemInfo,
   generalHaste,
   attackSpeed,
-  damageClass,
-  buildType,
   itemsOnMap,
   fetchDdragonItems,
   sumItemHaste,

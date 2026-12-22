@@ -4,18 +4,19 @@ const assert = require('node:assert/strict');
 const { strategyTips, MAX_TIPS } = require('../src/strategy');
 
 const catalog = [
-  { id: 3118, name: '악의', price: 2800, haste: 20, ult: 20, basic: 0, immobile: 0, dmg: 'ap', boots: false, mana: true },
-  { id: 4005, name: '제국의 명령', price: 2250, haste: 20, ult: 0, basic: 0, immobile: 20, dmg: 'ap', boots: false, mana: false },
-  { id: 3161, name: '쇼진의 창', price: 3100, haste: 20, ult: 0, basic: 25, immobile: 0, dmg: 'ad', boots: false, mana: false },
-  { id: 6655, name: '루덴의 메아리', price: 2750, haste: 20, ult: 0, basic: 0, immobile: 0, dmg: 'ap', boots: false, mana: true },
-  { id: 3158, name: '명석함의 아이오니아 장화', price: 900, haste: 10, ult: 0, basic: 0, immobile: 0, dmg: 'none', boots: true, mana: false },
+  { id: 3118, name: '악의', price: 2800, haste: 20, ult: 20, basic: 0, immobile: 0, kind: 'ap', boots: false, mana: true },
+  { id: 4005, name: '제국의 명령', price: 2250, haste: 20, ult: 0, basic: 0, immobile: 20, kind: 'ap', boots: false, mana: false },
+  { id: 3161, name: '쇼진의 창', price: 3100, haste: 20, ult: 0, basic: 25, immobile: 0, kind: 'ad', boots: false, mana: false },
+  { id: 6655, name: '루덴의 메아리', price: 2750, haste: 20, ult: 0, basic: 0, immobile: 0, kind: 'ap', boots: false, mana: true },
+  { id: 3158, name: '명석함의 아이오니아 장화', price: 900, haste: 10, ult: 0, basic: 0, immobile: 0, kind: 'boots', boots: true, mana: false },
 ];
 const base = (over) => ({
   pair: { keyA: 'W', keyB: 'E', best: { levelA: 5, levelB: 4 } },
   levels: { Q: 1, W: 2, E: 2, R: 1 },
   shortfall: 100,
   immobileKeys: [],
-  build: 'ap',
+  profile: { build: 'ap', decided: true },
+  items: [{ id: 6655 }],
   catalog,
   owned: [],
   resourceType: 'MANA',
@@ -35,28 +36,19 @@ test('skill points until the matching levels', () => {
   assert.ok(!kinds(done).includes('skills'));
 });
 
-test('ultimate in the pair: ultimate haste item first', () => {
-  const t = strategyTips(base({ pair: { keyA: 'Q', keyB: 'R', best: { levelA: 1, levelB: 1 } } }));
-  assert.equal(t.find((x) => x.kind === 'item').text, '궁 가속 먼저: 악의');
-});
-
-test('CC skill in the pair: CC haste item', () => {
-  const t = strategyTips(base({ immobileKeys: ['E'] }));
-  assert.equal(t.find((x) => x.kind === 'item').text, 'CC 스킬 가속 먼저: 제국의 명령');
-});
-
-test('two basic skills: basic haste for AD, general haste for AP', () => {
-  assert.equal(strategyTips(base({ build: 'ad' })).find((x) => x.kind === 'item').text, '기본 스킬 가속 먼저: 쇼진의 창');
-  assert.match(strategyTips(base()).find((x) => x.kind === 'item').text, /^일반 스킬 가속 아이템 위주: /);
-});
-
-test('owned items are not suggested again', () => {
-  const t = strategyTips(base({ immobileKeys: ['E'], owned: [{ name: '제국의 명령' }] }));
-  assert.ok(!/제국의 명령/.test(t.find((x) => x.kind === 'item').text));
+test('the item tip is the first advised item, with the reason', () => {
+  const item = (over) => strategyTips(base(over)).find((x) => x.kind === 'item').text;
+  const pair = { keyA: 'Q', keyB: 'R', best: { levelA: 1, levelB: 1 } };
+  assert.equal(item({ pair, items: [{ id: 3118 }] }), '궁 가속 먼저: 악의');
+  assert.equal(item({ items: [{ id: 3118 }] }), '스킬 가속 먼저: 악의'); // no R in the pair
+  assert.equal(item({ immobileKeys: ['E'], items: [{ id: 4005 }] }), 'CC 스킬 가속 먼저: 제국의 명령');
+  assert.equal(item({ items: [{ id: 3161 }] }), '기본 스킬 가속 먼저: 쇼진의 창');
+  assert.equal(item({ items: [{ id: 3158 }, { id: 6655 }] }), '스킬 가속 먼저: 루덴의 메아리'); // boots have their own tip
+  assert.ok(!kinds(strategyTips(base({ items: [] }))).includes('item'));
 });
 
 test('boots and mana only when missing', () => {
-  const t = strategyTips(base());
+  const t = strategyTips(base({ items: [{ id: 4005 }] }));
   assert.match(t.find((x) => x.kind === 'boots').text, /명석함의 아이오니아 장화/);
   assert.ok(kinds(t).includes('mana'));
   const has = strategyTips(base({ owned: [{ name: '마법사의 신발', boots: true }, { name: '어둠불꽃 횃불', mana: true }] }));
@@ -66,7 +58,7 @@ test('boots and mana only when missing', () => {
 });
 
 test('loop already works: no buying tips', () => {
-  const t = strategyTips(base({ shortfall: 0, levels: { W: 5, E: 4 } }));
+  const t = strategyTips(base({ shortfall: 0, levels: { W: 5, E: 4 }, pair: { ...base().pair, current: { met: true } } }));
   assert.deepEqual(kinds(t), ['done', 'note']);
 });
 
@@ -74,10 +66,15 @@ test('at most MAX_TIPS tips', () => {
   assert.ok(strategyTips(base()).length <= MAX_TIPS);
 });
 
-test('an item of the build kind beats a tank item with more haste', () => {
-  const tank = { id: 446667, name: '광휘의 미덕', price: 2700, haste: 0, ult: 30, basic: 0, immobile: 0, dmg: 'none', boots: false, mana: false };
-  const t = strategyTips(base({ catalog: [...catalog, tank], pair: { keyA: 'W', keyB: 'R', best: { levelA: 1, levelB: 1 } } }));
-  assert.equal(t.find((x) => x.kind === 'item').text, '궁 가속 먼저: 악의');
-  const tankBuild = strategyTips(base({ build: '', catalog: [...catalog, tank], pair: { keyA: 'W', keyB: 'R', best: { levelA: 1, levelB: 1 } } }));
-  assert.equal(tankBuild.find((x) => x.kind === 'item').text, '궁 가속 먼저: 광휘의 미덕');
+test('enough haste but levels missing is not called finished', () => {
+  const t = strategyTips(base({ shortfall: 0, pair: { ...base().pair, current: { met: false } } }));
+  assert.ok(!kinds(t).includes('done'));
+  assert.ok(kinds(t).includes('levels'));
+});
+
+test('mana tip: not twice, and never a tank item for a marksman', () => {
+  assert.ok(!kinds(strategyTips(base())).includes('mana')); // the item tip already gives mana
+  const fh = { id: 3110, name: '얼어붙은 심장', price: 2500, haste: 20, kind: 'tank', mana: true };
+  const t = strategyTips(base({ items: [], catalog: [fh], profile: { build: 'ad', ranged: true } }));
+  assert.ok(!/얼어붙은/.test(t.map((x) => x.text).join()));
 });

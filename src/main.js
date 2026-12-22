@@ -5,9 +5,13 @@ const path = require('path');
 const fs = require('fs');
 const { getCredentials, request } = require('./lcu');
 
-// Plain 2D overlay: software rendering is enough and saves the GPU process
-// (~100 MB). Must run before the app is ready.
+// Plain 2D overlay: software rendering is enough and leaves the GPU to the
+// game. Must run before the app is ready. (A small GPU process still runs;
+// 'in-process-gpu' was measured and used more memory in total.)
 app.disableHardwareAcceleration();
+// Chromium puts the renderer back to normal priority whenever the window is
+// shown, undoing lowerProcessPriority(). This makes it leave priorities alone.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 const liveclient = require('./liveclient');
 const itemhaste = require('./itemhaste');
 const { createItemData } = require('./itemdata');

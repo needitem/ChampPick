@@ -24,6 +24,7 @@ const CHAMPS = {
   jayce: { ch: champ(['fighter', 'marksman'], P, 'ranged', { Q: flat(10), W: flat(10), E: flat(16), R: [6, 6, 6] }), power: { Q: { ap: 0, ad: 1.35, base: 260 }, W: { ap: 0.5, ad: 0, base: 300 }, E: { ap: 0, ad: 1, base: 0 } } },
   lucian: { ch: champ(['marksman', 'assassin'], P, 'ranged', { Q: flat(7), W: flat(12), E: flat(16), R: [100, 90, 80] }), power: { Q: { ap: 0, ad: 1, base: 250 }, W: { ap: 0.9, ad: 0, base: 215 } } },
   ahri: { ch: champ(['mage', 'assassin'], M, 'ranged', { Q: flat(7), W: flat(7), E: flat(12), R: [130, 115, 100] }), power: { Q: { ap: 0.5, ad: 0, base: 135 }, W: { ap: 0.4, ad: 0, base: 120 }, E: { ap: 0.85, ad: 0, base: 240 } } },
+  leblanc: { ch: champ(['assassin', 'mage'], M, 'ranged', { Q: flat(6), W: flat(12), E: flat(12), R: [60, 50, 40] }), power: { Q: { ap: 0.35, ad: 0, base: 165 }, W: { ap: 0.9, ad: 0, base: 235 }, E: { ap: 0.85, ad: 0, base: 240 }, R: { ap: 0.9, ad: 0, base: 480 } }, cc: ['E'], target: 'W+E' },
   brand: { ch: champ(['mage', 'support'], M, 'ranged', { Q: flat(8), W: flat(9), E: flat(9), R: [100, 90, 80] }, { Q: '불타는 적', W: '불타는 적', E: '불타는 적' }), power: { Q: { ap: 0.65, ad: 0, base: 190 }, W: { ap: 0.87, ad: 0, base: 319 }, E: { ap: 0.6, ad: 0, base: 155 } } },
   sona: { ch: champ(['support', 'mage'], M, 'ranged', { Q: flat(8), W: flat(10), E: flat(14), R: [140, 120, 100] }, { W: '아군의 체력을 회복시킵니다' }, { damage: 2, utility: 2 }), power: { Q: { ap: 0.4, ad: 0, base: 190 } } },
   renekton: { ch: champ(['fighter', 'tank'], P, 'melee', { Q: flat(7), W: flat(9), E: flat(14), R: [120, 100, 80] }, {}, { mobility: 2 }), power: { Q: { ap: 0, ad: 1.4, base: 270 }, W: { ap: 0, ad: 2.25, base: 195 } } },
@@ -75,6 +76,7 @@ test('the first item is what the build is about, haste or not', () => {
     jayce: '오만',
     lucian: '무한의 대검',
     ahri: '그림자불꽃',
+    leblanc: '그림자불꽃',
     brand: '어둠불꽃 횃불',
     sona: '월석 재생기',
     renekton: '죽음의 무도',
@@ -85,6 +87,16 @@ test('the first item is what the build is about, haste or not', () => {
 test('애쉬: her ultimate scales with AP, so the loop build is 악의 and 제국의 명령', () => {
   assert.deepEqual(names('ashe').slice(0, 2), ['악의', '제국의 명령']);
   assert.equal(names('ashe', { owned: [held(ID.malignance)] })[0], '제국의 명령');
+});
+
+test('르블랑 W·E: no ultimate in the loop, so 악의 and 폭풍 쇄도 give way to loop items', () => {
+  const catalog = [...CATALOG, item(ID.stormsurge, '폭풍 쇄도', 'ap')];
+  const owned = [ID.luden, ID.shadowflame, ID.rabadon].map(held);
+  const at = (target) => names('leblanc', { catalog, owned, target });
+  const we = at('W+E');
+  assert.equal(we[0], '제국의 명령'); // her E roots
+  for (const n of ['악의', '폭풍 쇄도']) assert.ok(we.indexOf('어둠불꽃 횃불') < we.indexOf(n), n);
+  assert.equal(at('W+R')[0], '악의'); // with the ultimate in the loop it is back
 });
 
 test('no tank items outside tanks, no items of the other damage kind', () => {

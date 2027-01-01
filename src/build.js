@@ -181,11 +181,15 @@ function tableScore(item, plan, state) {
   const id = item.id;
   const inPair = (k) => plan.pairKeys.includes(k);
   if (plan.side === 'ap' && plan.kind !== 'enchanter') {
-    // burns for as long as the ultimate keeps hitting
-    if (id === ID.malignance && inPair('R')) s += 55;
-    // a CC ultimate fired from afar over and over sets these two off each time
-    const ccUlt = plan.ranged && inPair('R') && plan.pairKeys.some((k) => (state.immobileKeys || []).includes(k));
-    if (id === ID.mandate && ccUlt) s += 70;
+    // its burn and its extra haste are for the ultimate only
+    if (id === ID.malignance && plan.pairKeys.length) s += inPair('R') ? 55 : -35;
+    // one burst on a target, no haste: repeating two skills gets little from it
+    if (id === ID.stormsurge && plan.pairKeys.length) s -= 15;
+    // extra haste for CC skills, and each CC marks the target to take more damage
+    const cc = plan.ranged && plan.pairKeys.some((k) => (state.immobileKeys || []).includes(k));
+    const ccUlt = cc && inPair('R');
+    if (id === ID.mandate && cc) s += ccUlt ? 70 : 20;
+    // no damage of its own: haste for an ultimate fired from afar
     if (id === ID.horizon && ccUlt) s += 45;
     // multiplies AP, so it wants some first
     if (id === ID.rabadon && state.apItems < 1) s -= 20;

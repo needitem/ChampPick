@@ -702,6 +702,7 @@ body.in-game #content[data-size='l'] {
   color: #c9d1dc;
 }
 .c-tip {
+  white-space: normal; /* long tips wrap instead of being cut off */
   padding: 0.1em 0;
   color: #f1f3f6;
 }

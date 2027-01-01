@@ -166,3 +166,11 @@ test('unverified champions carry a note; unknown champions fall back to text', (
   const m = extractMechanics({ alias: 'NotAChampion', spells: [] });
   assert.equal(m.resetSource, 'text');
 });
+
+test('delaysFromBin reads the newer data value names too', () => {
+  const bin = {
+    rec: { __type: 'CharacterRecord', spellNames: ['Q', 'W', 'E', 'R'] },
+    'Characters/Test/Spells/E': { mSpell: { DataValues: [{ name: 'SpinDuration', values: [3, 3, 3, 3, 3, 3, 3] }] } },
+  };
+  assert.deepEqual(delaysFromBin(bin, 'test', ['E']).E.slice(0, 5), [3, 3, 3, 3, 3]);
+});

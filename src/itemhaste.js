@@ -3,6 +3,7 @@
 const https = require('https');
 const { delaysFromBin, castTimesFromBin } = require('./mechanics');
 const { itemKind } = require('./suit');
+const { powerFromBin } = require('./spellpower');
 
 // Skill-specific haste from items, read from the client's own item data so
 // values follow the current patch. The live API's general ability haste does
@@ -85,10 +86,10 @@ function isBoots(it) {
   return (it.categories || []).includes('Boots');
 }
 
-// Buyable items that add any haste the archmage math cares about, for the
-// build advice: { id, name, price, haste, ult, basic, immobile, attackSpeed }.
-// Attack-speed items are kept too: with 순수주의자 their attack speed is haste.
-// Completed items only (no upgrade path), boots included; one entry per name.
+// Buyable items for the build advice: { id, name, price, haste, ult, basic,
+// immobile, attackSpeed, kind, boots, mana, from }. Items without haste are
+// kept: the build needs its damage items too (build.js).
+// Completed items only (no upgrade in the shop), boots included; one entry per name.
 // items.json has no map field: allowId (optional) keeps only the items sold
 // on the current map (itemsOnMap from Riot's Data Dragon). It is applied
 // before one entry per name is chosen, so a map's own variant of an item
@@ -102,11 +103,13 @@ const SPECIAL_PRICE = 2000;
 // Every catalog entry before the map filter and the one-per-name choice.
 function catalogCandidates(items) {
   const out = [];
+  const notSold = new Set((items || []).filter((i) => i && i.inStore === false).map((i) => i.id));
   for (const it of items || []) {
     if (!it || !(it.id > 0) || !it.name) continue;
     if (it.inStore === false || !(it.priceTotal > 0)) continue;
     if (it.requiredChampion || it.requiredAlly || it.requiredBuffCurrencyName) continue;
-    if ((it.to || []).length && !isBoots(it)) continue;
+    // 속삭이는 머리띠 only turns into 악곡의 왕관 by itself: that is no upgrade to buy
+    if ((it.to || []).some((id) => !notSold.has(id)) && !isBoots(it)) continue;
     // Special items with no recipe (공허의 불길, 궁극의 히드라, 황금 뒤집개 at
     // 2500-6000 g) are not in the normal shop although Data Dragon lists
     // them as purchasable. Starter items with no recipe cost far less.
@@ -117,7 +120,8 @@ function catalogCandidates(items) {
       const m = text.match(re);
       if (m) eff[k] = parseInt(m[1], 10);
     }
-    if (!eff.haste && !eff.ult && !eff.basic && !eff.immobile && !eff.attackSpeed) continue;
+    const anyHaste = eff.haste || eff.ult || eff.basic || eff.immobile || eff.attackSpeed;
+    if (!anyHaste && !isBoots(it) && it.priceTotal < SPECIAL_PRICE) continue; // potions, starter items
     out.push({
       id: it.id,
       name: it.name,
@@ -292,6 +296,7 @@ function fetchSpellTraits(alias) {
       ...traitsFromBin(bin, a),
       delays: delaysFromBin(bin, a, ['Q', 'W', 'E', 'R']),
       castTimes: castTimesFromBin(bin, a),
+      power: powerFromBin(bin, a),
     }));
     p.catch(() => binCache.delete(a)); // allow a retry later
     binCache.set(a, p);

@@ -14,6 +14,7 @@ const DEFAULTS = {
   // In-game card panel: size preset and card background strength (%).
   overlay: { size: 'm', opacity: 80 },
   targetPairs: {}, // { [championId]: 'Q+W' } goal pair fixed by the user
+  buildSides: {}, // { [championId]: 'ap' | 'ad' } build fixed by the user
   holdKey: 'lalt', // hold to show the full in-game panel (HOLD_KEYS id)
 };
 
@@ -61,6 +62,13 @@ function sanitize(s) {
       const cid = parseInt(id, 10);
       const t = normalizeTarget(v);
       if (cid > 0 && t) out.targetPairs[cid] = t;
+    }
+  }
+  out.buildSides = {};
+  if (s.buildSides && typeof s.buildSides === 'object') {
+    for (const [id, v] of Object.entries(s.buildSides).slice(0, 300)) {
+      const cid = parseInt(id, 10);
+      if (cid > 0 && (v === 'ap' || v === 'ad')) out.buildSides[cid] = v;
     }
   }
   // Per-champion overrides: { [championId]: { spell1Id (D), spell2Id (F) } }

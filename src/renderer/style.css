@@ -778,7 +778,8 @@ body.in-game #content[data-size='l'] {
   color: #f5d76e;
   font-size: 0.85em;
 }
-.ed-target .aug {
+.ed-target .aug,
+.ed-side .aug {
   min-width: 2.6em;
 }
 

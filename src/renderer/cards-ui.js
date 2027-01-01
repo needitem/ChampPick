@@ -81,6 +81,7 @@ function goalCard(s) {
   }
   // pick the pair to loop right here (kept per champion)
   html.push(targetRowHtml(s));
+  html.push(sideRowHtml(s));
   html.push('</section>');
   return html.join('');
 }
@@ -185,6 +186,21 @@ function targetRowHtml(s) {
   return html.join('');
 }
 
+// 빌드: 자동 (from the loop skills and the items held) or AP / AD, kept per
+// champion. Only for champions whose skills have both ratios.
+function sideRowHtml(s) {
+  const plan = s.advice && s.advice.plan;
+  if (!plan || !(plan.both || plan.picked)) return '';
+  const auto = { ap: 'AP', ad: 'AD', tank: '탱커' }[plan.side];
+  const html = ['<div class="ed-row ed-side"><span class="aug-label" title="고른 빌드는 이 챔피언에 계속 적용">빌드</span>'];
+  html.push('<button class="aug' + (plan.picked ? '' : ' on') + '" data-side="">자동' + (plan.picked ? '' : ' ' + auto) + '</button>');
+  for (const [id, label] of [['ap', 'AP'], ['ad', 'AD']]) {
+    html.push('<button class="aug' + (plan.picked === id ? ' on' : '') + '" data-side="' + id + '">' + label + '</button>');
+  }
+  html.push('</div>');
+  return html.join('');
+}
+
 const PAIR_ORDER = ['Q+W', 'Q+E', 'Q+R', 'W+E', 'W+R', 'E+R'];
 function keyOrder(p) {
   const i = PAIR_ORDER.indexOf(p.keyA + '+' + p.keyB);
@@ -284,6 +300,9 @@ function bindCards(s) {
   });
   q('[data-target]').forEach((b) => {
     b.onclick = () => window.champpick.setTargetPair(b.dataset.target || null);
+  });
+  q('[data-side]').forEach((b) => {
+    b.onclick = () => window.champpick.setBuildSide(b.dataset.side || null);
   });
   q('[data-pos]').forEach((b) => {
     b.onclick = () => window.champpick.setOverlayPos(b.dataset.pos);

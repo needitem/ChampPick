@@ -55,7 +55,8 @@ const TABLES = {
 const SIDE_OF = { burst: 'ap', burn: 'ap', melee: 'ap', enchanter: 'ap', crit: 'ad', lethality: 'ad', bruiser: 'ad', juggernaut: 'ad', tank: 'tank' };
 const BOOTS = { ap: [ID.sorcerer, ID.ionian], ad: [ID.ionian, ID.swiftness], crit: [ID.berserker, ID.ionian], tank: [ID.mercury, ID.steelcaps], enchanter: [ID.ionian] };
 
-const BURN_RE = /매초|초에 걸쳐|초마다|중독|불타|불태|지속적으로 피해|지대를 생성/;
+const BURN_RE = /매초|초에 걸쳐|초마다|중독|불타|불태|지속적으로 피해|지대를 생성|지역에 서 있는/;
+const NEXT_ATTACK_RE = /다음[^.]{0,12}공격|기본 공격/; // skills that empower attacks
 const ALLY_HEAL_RE = /아군[^.]*(?:회복|보호막)|(?:회복|보호막)[^.]*아군/;
 const MANA_SCALING_RE = /(?:최대|추가) 마나에 비례|최대 마나가 [^.]*증가/;
 const plain = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -70,10 +71,25 @@ function castWorth(p) {
 
 const HELD_GOLD = 2500; // a finished item settles AP or AD
 
+// An AD champion is built AP when the two skills being looped deal AP damage
+// (쉬바나 W·E, 애쉬 E·R): the loop repeats exactly those. A ratio on the side is
+// not enough. Marksmen also attack, so they need a bigger one, and enough
+// readable skills to tell (아펠리오스 has one).
+const AP_LOOP_MARGIN = 2.5; // AP worth of the pair against its AD worth
+function loopIsAp(pairKeys, pw, marksman) {
+  if (marksman && Object.keys(pw).length < 3) return false;
+  const w = pairKeys.map((k) => castWorth(pw[k]));
+  const ap = w.reduce((s, x) => s + x.ap, 0);
+  const ad = w.reduce((s, x) => s + x.ad, 0);
+  return ap > ad * AP_LOOP_MARGIN && pairKeys.some((k) => pw[k] && pw[k].ap >= (marksman ? 1 : 0.5));
+}
+
 // champion: LCU json; power: spellpower.powerFromBin() or {}; pair: { keyA, keyB }
-// held: suit.buildProfile() result (what the items held say)
-// Returns { kind, side, burn, mana, pairKeys }.
-function buildPlan({ champion, power, pair, profile }) {
+// profile: suit.buildProfile() result (what the items held say)
+// side: 'ap' | 'ad' when the user picked one for this champion; beats the rest
+// Returns { kind, attacks, side, burn, manaScaling, ranged, pairKeys, both, picked }.
+//   both: AP and AD both do something for the champion: offer the choice
+function buildPlan({ champion, power, pair, profile, side: picked }) {
   const ch = champion || {};
   const roles = ch.roles || [];
   const info = ch.tacticalInfo || {};
@@ -95,18 +111,15 @@ function buildPlan({ champion, power, pair, profile }) {
   // what the champion is made for weighs more when the two are close
   if (physical) ad *= 1.5;
   else ap *= 1.5;
-  // An AD champion goes AP only when a loop skill is a real AP spell (애쉬 R,
-  // 미스 포츈 E), not for a ratio on the side: melee fighters have those too
-  // (이렐리아 E), and one readable skill says too little (아펠리오스).
-  const realAp = ranged && Object.keys(pw).length >= 3 && pairKeys.some((k) => pw[k] && pw[k].ap >= 1);
-  if (physical && !realAp) ap = 0;
-  let side = ap || ad ? (ap >= ad ? 'ap' : 'ad') : physical ? 'ad' : 'ap';
+  let side = ap || ad ? (ap >= ad ? 'ap' : 'ad') : 'ap';
+  if (physical) side = loopIsAp(pairKeys, pw, roles[0] === 'marksman') ? 'ap' : 'ad';
   // a tank with real spell damage and a mage's role (말파이트) is played as AP
   if (roles[0] === 'tank' && !roles.includes('mage')) side = 'tank';
   const p = profile || {};
   const spent = (p.decided && p.gold && p.gold[p.build]) || 0;
   // one tank item for survival does not make a mage a tank
   if (spent >= HELD_GOLD && (p.build !== 'tank' || roles.includes('tank') || spent >= 2 * HELD_GOLD)) side = p.build;
+  if (picked === 'ap' || picked === 'ad') side = picked;
 
   const burnKeys = spells.filter((s) => BURN_RE.test(textOf(s))).map((s) => (s.spellKey || '').toUpperCase());
   const loopAp = pairKeys.filter((k) => pw[k] && pw[k].ap > 0);
@@ -117,7 +130,7 @@ function buildPlan({ champion, power, pair, profile }) {
   if (side === 'tank') kind = 'tank';
   else if (side === 'ap') {
     if (roles[0] === 'support' && heals > 0 && (play.damage || 0) <= 2) kind = 'enchanter';
-    else if (!ranged && roles.includes('assassin')) kind = 'melee';
+    else if (!ranged && roles.includes('assassin') && !physical) kind = 'melee';
     else kind = burn ? 'burn' : 'burst';
   } else if (roles[0] === 'fighter' && !roles.includes('marksman')) {
     kind = roles.includes('tank') && (play.mobility || 0) < 2 ? 'juggernaut' : 'bruiser';
@@ -126,7 +139,10 @@ function buildPlan({ champion, power, pair, profile }) {
   else kind = 'lethality';
 
   const manaScaling = [ch.passive, ...spells].some((s) => MANA_SCALING_RE.test(textOf(s)));
-  return { kind, side: SIDE_OF[kind], burn, manaScaling, ranged, pairKeys };
+  const has = (stat) => KEYS.some((k) => pw[k] && pw[k][stat] >= 0.3);
+  const both = has('ap') && (physical || has('ad')); // AD champions all attack
+  const attacks = spells.some((s) => pairKeys.includes((s.spellKey || '').toUpperCase()) && NEXT_ATTACK_RE.test(textOf(s)));
+  return { kind, attacks, side: SIDE_OF[kind], burn, manaScaling, ranged, pairKeys, both, picked: picked === 'ap' || picked === 'ad' ? picked : null };
 }
 
 // Casts per second of the two loop skills, weighted by their damage. Each cast
@@ -167,12 +183,16 @@ function tableScore(item, plan, state) {
   if (plan.side === 'ap' && plan.kind !== 'enchanter') {
     // burns for as long as the ultimate keeps hitting
     if (id === ID.malignance && inPair('R')) s += 55;
-    if (id === ID.mandate && plan.ranged && plan.pairKeys.some((k) => (state.immobileKeys || []).includes(k)) && inPair('R')) s += 70;
+    // a CC ultimate fired from afar over and over sets these two off each time
+    const ccUlt = plan.ranged && inPair('R') && plan.pairKeys.some((k) => (state.immobileKeys || []).includes(k));
+    if (id === ID.mandate && ccUlt) s += 70;
+    if (id === ID.horizon && ccUlt) s += 45;
     // multiplies AP, so it wants some first
     if (id === ID.rabadon && state.apItems < 1) s -= 20;
     if (id === ID.voidStaff && state.apItems < 2) s -= 20;
     if (plan.manaScaling && (id === ID.archangel || id === ID.rod)) s += 70;
   }
+  if (plan.kind === 'bruiser' && id === ID.trinity && plan.attacks) s += 35;
   if (plan.kind === 'lethality' && id === ID.manamune && plan.ranged && state.mana) s += 55;
   return s;
 }
@@ -183,7 +203,7 @@ function sideOfKind(kind) {
 
 const SLOTS = 6;
 
-// ctx: { champion, abilities, haste, mods, items, catalog, owned, info, target, profile, power, resourceType }
+// ctx: { champion, abilities, haste, mods, items, catalog, owned, info, target, side, profile, power, resourceType }
 //   owned: itemhaste.itemInfo entries of the items held. Not suggested again:
 //          the same item, what it was transformed from, a second pair of boots.
 // Returns { plan, pair, items, boots }: items best first, each
@@ -203,7 +223,7 @@ function rankItems(ctx) {
   const goalRows = (haste, items) => computeAll(ctx.champion, goal, haste, mods, items).rows;
   const base = bestShortfall(ctx.champion, ctx.abilities, h, mods, it, ctx.target);
   const asRate = mods.purist ? PURIST_AS_RATE : 0;
-  const plan = buildPlan({ champion: ctx.champion, power: ctx.power, pair, profile: ctx.profile });
+  const plan = buildPlan({ champion: ctx.champion, power: ctx.power, pair, profile: ctx.profile, side: ctx.side });
   const owned = ctx.owned || [];
   const names = new Set(owned.flatMap((o) => [o.name, o.base]).filter(Boolean));
   const hasBoots = owned.some((o) => o.boots);

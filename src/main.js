@@ -700,9 +700,11 @@ async function buildGameState() {
     refunds: liveGame.refunds,
   };
   const target = settings.get().targetPairs[championId] || null;
+  const side = settings.get().buildSides[championId] || null;
   const key = [
     haste,
     target,
+    side,
     ...['Q', 'W', 'E', 'R'].map((k) => (ab[k] && ab[k].abilityLevel) || 0),
     JSON.stringify(gameMods),
     JSON.stringify(items),
@@ -728,6 +730,7 @@ async function buildGameState() {
     owned,
     info: data.info,
     target,
+    side,
     profile,
     power: liveGame.power,
     resourceType: activePlayer.championStats.resourceType,
@@ -912,6 +915,19 @@ ipcMain.handle('set-target', async (_e, pair) => {
   const game = await buildGameState();
   if (game && game !== 'unchanged') send('state', game);
   return t;
+});
+
+// AP or AD build for the current champion, or null to decide automatically.
+// Kept per champion in settings, like the goal pair.
+ipcMain.handle('set-side', async (_e, side) => {
+  if (!liveGame || ![null, 'ap', 'ad'].includes(side)) return null;
+  const all = { ...settings.get().buildSides };
+  if (side) all[liveGame.championId] = side;
+  else delete all[liveGame.championId];
+  settings.update({ buildSides: all });
+  const game = await buildGameState();
+  if (game && game !== 'unchanged') send('state', game);
+  return side;
 });
 
 // In-game panel: move to a preset place on the screen it is on.

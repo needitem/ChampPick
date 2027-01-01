@@ -18,7 +18,8 @@ const P = 'kPhysical';
 const M = 'kMagic';
 const CHAMPS = {
   ashe: { ch: champ(['marksman', 'support'], P, 'ranged', { Q: flat(0), W: [18, 15, 12, 9, 6], E: [90, 80, 70, 60, 50], R: [80, 70, 60] }), power: { Q: { ap: 0, ad: 1.3, base: 0 }, W: { ap: 0, ad: 1, base: 200 }, R: { ap: 1.2, ad: 0, base: 600 } }, cc: ['R'] },
-  irelia: { ch: champ(['fighter', 'assassin'], P, 'melee', { Q: flat(8), W: flat(12), E: flat(12), R: [125, 105, 85] }), power: { Q: { ap: 0, ad: 0.8, base: 85 }, W: { ap: 1.5, ad: 1.2, base: 150 }, E: { ap: 1, ad: 0, base: 230 } }, target: 'W+E' },
+  irelia: { ch: champ(['fighter', 'assassin'], P, 'melee', { Q: flat(8), W: flat(12), E: flat(12), R: [125, 105, 85] }), power: { Q: { ap: 0, ad: 0.8, base: 85 }, W: { ap: 1.5, ad: 1.2, base: 150 }, E: { ap: 1, ad: 0, base: 230 } }, target: 'Q+E' },
+  shyvana: { ch: champ(['fighter', 'tank'], P, 'melee', { Q: flat(7), W: flat(12), E: flat(12), R: [0, 0, 0] }), power: { Q: { ap: 0.45, ad: 1.65, base: 100 }, W: { ap: 0.65, ad: 0, base: 160 }, E: { ap: 1, ad: 0, base: 200 } }, target: 'W+E' },
   missFortune: { ch: champ(['marksman', 'mage'], P, 'ranged', { Q: flat(7), W: flat(12), E: flat(18), R: [120, 110, 100] }, { E: '매초 마법 피해' }), power: { Q: { ap: 0.35, ad: 1, base: 120 }, R: { ap: 4.5, ad: 10.8, base: 720 }, E: { ap: 1.2, ad: 0, base: 210 } }, target: 'W+E' },
   jayce: { ch: champ(['fighter', 'marksman'], P, 'ranged', { Q: flat(10), W: flat(10), E: flat(16), R: [6, 6, 6] }), power: { Q: { ap: 0, ad: 1.35, base: 260 }, W: { ap: 0.5, ad: 0, base: 300 }, E: { ap: 0, ad: 1, base: 0 } } },
   lucian: { ch: champ(['marksman', 'assassin'], P, 'ranged', { Q: flat(7), W: flat(12), E: flat(16), R: [100, 90, 80] }), power: { Q: { ap: 0, ad: 1, base: 250 }, W: { ap: 0.9, ad: 0, base: 215 } } },
@@ -70,6 +71,7 @@ test('the first item is what the build is about, haste or not', () => {
     ashe: '악의',
     missFortune: '어둠불꽃 횃불',
     irelia: '죽음의 무도',
+    shyvana: '그림자불꽃',
     jayce: '오만',
     lucian: '무한의 대검',
     ahri: '그림자불꽃',
@@ -90,6 +92,29 @@ test('no tank items outside tanks, no items of the other damage kind', () => {
   for (const n of Object.keys(CHAMPS)) if (!CHAMPS[n].ch.roles.includes('tank')) assert.ok(!kinds(n).has('tank'), n);
   for (const n of ['ashe', 'ahri', 'brand']) assert.ok(!kinds(n).has('ad') && !kinds(n).has('bruiser'), n);
   for (const n of ['irelia', 'jayce', 'lucian', 'renekton']) assert.ok(!kinds(n).has('ap'), n);
+});
+
+test('AP or AD follows the two skills being looped', () => {
+  const side = (n, over) => rankItems(ctx(n, over)).plan.side;
+  assert.equal(side('shyvana'), 'ap');
+  assert.equal(side('shyvana', { target: 'Q+W' }), 'ad');
+  assert.equal(side('irelia'), 'ad'); // Q and E: both kinds of damage
+  assert.equal(side('irelia', { target: 'W+E' }), 'ap');
+  assert.equal(side('shyvana', { power: {} }), 'ad'); // nothing readable: the champion's own damage
+  // one readable skill is too little to turn a marksman AP
+  assert.equal(side('ashe', { power: { R: { ap: 1.2, ad: 0, base: 600 } } }), 'ad');
+});
+
+test('the build picked by the user wins over the skills and the items held', () => {
+  const plan = (n, over) => rankItems(ctx(n, over)).plan;
+  assert.equal(plan('irelia', { side: 'ap' }).side, 'ap');
+  assert.equal(plan('irelia', { side: 'ap', owned: [held(ID.deathsDance)] }).side, 'ap');
+  assert.equal(plan('ashe', { side: 'ad' }).side, 'ad');
+  assert.equal(plan('ashe', { side: 'ad' }).picked, 'ad');
+  assert.equal(plan('ashe', { side: 'x' }).picked, null);
+  assert.equal(names('irelia', { side: 'ap' })[0], '그림자불꽃');
+  assert.equal(plan('irelia').both, true);
+  assert.equal(plan('ahri').both, false); // no AD skill: nothing to choose
 });
 
 test('a finished item switches the build; one tank item does not', () => {

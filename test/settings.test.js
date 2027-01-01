@@ -38,3 +38,11 @@ test('target pairs are kept per champion and cleaned', () => {
   assert.deepEqual(s.targetPairs, { 10: 'Q+W', 12: 'E+R' });
   assert.deepEqual(sanitize({}).targetPairs, {});
 });
+
+test('build side per champion: only ap / ad survives', () => {
+  const { sanitize } = settings;
+  const s = sanitize({ buildSides: { 102: 'ap', 22: 'ad', 1: 'tank', x: 'ap', '-3': 'ad' } });
+  assert.deepEqual(s.buildSides, { 102: 'ap', 22: 'ad' });
+  assert.deepEqual(sanitize({ buildSides: 'ap' }).buildSides, {});
+  assert.deepEqual(sanitize({}).buildSides, {});
+});

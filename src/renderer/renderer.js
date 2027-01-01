@@ -372,24 +372,32 @@ function champImg(s, id, cls) {
   );
 }
 
-async function doSwap(id) {
+// One client call at a time. The bench is greyed out (and not clickable) while
+// it runs. Afterwards the screen is drawn again: the state that arrived in the
+// meantime was drawn greyed out, and an identical one is not sent twice.
+async function clientCall(call) {
   if (busy) return;
   busy = true;
-  contentEl
-    .querySelectorAll('.bench-item')
-    .forEach((e) => e.classList.add('busy'));
+  contentEl.querySelectorAll('.bench-item').forEach((e) => e.classList.add('busy'));
   statusEl.textContent = '교체 중...';
-  const r = await window.champpick.swap(id);
+  let r;
+  try {
+    r = await call();
+  } catch (e) {
+    r = { ok: false, error: (e && e.message) || '알 수 없음' };
+  }
   busy = false;
-  if (!r.ok) showErr(r.error);
+  if (settingsOpen || !lastState || lastState.status !== 'champ-select') return;
+  render(lastState);
+  if (!r || !r.ok) showErr((r && r.error) || '알 수 없음');
 }
 
-async function doReroll() {
-  if (busy) return;
-  busy = true;
-  const r = await window.champpick.reroll();
-  busy = false;
-  if (!r.ok) showErr(r.error);
+function doSwap(id) {
+  return clientCall(() => window.champpick.swap(id));
+}
+
+function doReroll() {
+  return clientCall(() => window.champpick.reroll());
 }
 
 function showErr(msg) {

@@ -21,7 +21,8 @@ const settings = require('./settings');
 const edition = require('./edition');
 const holdkey = require('./holdkey');
 const mechanics = require('./mechanics');
-const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const { computeAll, computePairs, orderPairs, normalizeTarget, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
+const { adviseBuild } = require('./build');
 const { strategyTips } = require('./strategy');
 const { buildProfile } = require('./suit');
 
@@ -646,6 +647,7 @@ async function buildGameState() {
       refunds: mechanics.refundsFromResets(mech.resets),
       delays: {}, // delayed skills' active time per rank, once the bin arrives
       castTimes: {}, // cast time (선딜) per skill, once the bin arrives
+      power: {}, // what each skill's damage scales with, once the bin arrives
     };
     liveGame = game;
     itemhaste
@@ -661,6 +663,7 @@ async function buildGameState() {
           ),
         };
         game.castTimes = t.castTimes || {};
+        game.power = t.power || {};
         game.delays = Object.fromEntries(
           Object.entries(t.delays || {}).filter(([k]) => game.mech.delayedKeys.includes(k))
         );
@@ -726,6 +729,8 @@ async function buildGameState() {
     info: data.info,
     target,
     profile,
+    power: liveGame.power,
+    resourceType: activePlayer.championStats.resourceType,
   });
   const pairs = orderPairs(computePairs(rows, haste, gameMods), target);
   const strategy = strategyTips({
@@ -733,8 +738,10 @@ async function buildGameState() {
     levels: Object.fromEntries(['Q', 'W', 'E', 'R'].map((k) => [k, (ab[k] && ab[k].abilityLevel) || 0])),
     shortfall: advice && advice.base ? advice.base.shortfall : null,
     immobileKeys: liveGame.traits.immobileKeys,
-    profile,
+    plan: advice && advice.plan,
     items: advice ? advice.items : [],
+    boots: advice && advice.boots,
+    purist: !!gameMods.purist,
     catalog: data.catalog,
     owned,
     resourceType: activePlayer.championStats.resourceType,

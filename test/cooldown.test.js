@@ -44,29 +44,6 @@ test('computePairs ranks the easiest pair first and applies per-rank delays', ()
   assert.ok(qw.best.required > 234, 'Q delay must raise Q+W above the no-delay 234');
 });
 
-test('adviseBuild suggests the augment and item that close the gap', () => {
-  const ch = champ();
-  const catalog = [
-    { id: 1, name: '일반 가속템', price: 3000, haste: 20, ult: 0, basic: 0, immobile: 0 },
-    { id: 2, name: '기본 가속템', price: 3000, haste: 0, ult: 0, basic: 25, immobile: 0 },
-    { id: 3, name: '궁 가속템', price: 3000, haste: 0, ult: 30, basic: 0, immobile: 0 },
-  ];
-  const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, mods: null, items: {}, catalog, owned: [] });
-  assert.equal(a.base.required, 234);
-  assert.equal(a.base.shortfall, 134);
-  // equal cooldowns: +100 on one skill alone does not shorten the pair, and
-  // 순수주의자 (every skill alike) is no longer offered, so no augment helps
-  assert.equal(a.augments.length, 0);
-  // 기본 스킬 가속 +25 helps both skills of a basic pair: -25; general +20: -20
-  assert.equal(a.items[0].name, '기본 가속템');
-  assert.equal(a.items[0].shortfall, 109);
-  assert.ok(!a.items.some((x) => x.name === '궁 가속템' && x.gain > 0 && x.shortfall >= a.base.shortfall));
-  // general ability haste on an item counts too
-  const gen = a.items.find((x) => x.name === '일반 가속템');
-  assert.ok(gen && gen.shortfall === 114, 'general +20 haste: 134 - 20');
-  assert.ok(!a.augments.some((x) => x.id === 'purist'));
-});
-
 test('isSpecificAugment keeps per-skill and situational haste only', () => {
   const byId = Object.fromEntries(c.AUGMENTS.map((a) => [a.id, a]));
   assert.equal(c.isSpecificAugment(byId.purist), false);
@@ -77,38 +54,20 @@ test('isSpecificAugment keeps per-skill and situational haste only', () => {
   }
 });
 
-test('adviseBuild offers the per-skill augment for the slow skill of the pair', () => {
-  const a = c.adviseBuild({ champion: champ({ Q: 16, W: 8, E: 20, R: 60 }), abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog: [], owned: [] });
+test('adviseAugments offers the per-skill augment for the slow skill of the pair', () => {
+  const a = c.adviseAugments({ champion: champ({ Q: 16, W: 8, E: 20, R: 60 }), abilities: lv(5, 5, 5, 3), haste: 100, items: {}, });
   assert.equal(a.base.keys, 'Q+E');
   const bread = a.augments.find((x) => x.id === 'breadAndCheese');
   assert.ok(bread && bread.shortfall < a.base.shortfall);
-  assert.ok(!a.augments.some((x) => x.id === 'purist'));
 });
 
-test('adviseBuild offers 가속 추구 on the best single skill while no quest is set', () => {
+test('adviseAugments offers 가속 추구 on the best single skill while no quest is set', () => {
   const ch = champ({ Q: 16, W: 8, E: 20, R: 60 });
-  const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog: [], owned: [] });
+  const a = c.adviseAugments({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, });
   const p = a.augments.find((x) => x.id === 'pursuit');
   assert.ok(p && p.key === 'E' && p.shortfall < a.base.shortfall);
-  const set = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, mods: { pursuit: { Q: 80 } }, items: {}, catalog: [], owned: [] });
+  const set = c.adviseAugments({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, mods: { pursuit: { Q: 80 } }, items: {}, });
   assert.ok(!set.augments.some((x) => x.id === 'pursuit'));
-});
-
-test('adviseBuild judges an item by its general and skill-specific haste together', () => {
-  const ch = champ();
-  const catalog = [{ id: 4, name: '혼합템', price: 3000, haste: 20, ult: 0, basic: 25, immobile: 0 }];
-  const a = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, owned: [] });
-  assert.equal(a.items[0].shortfall, 89); // 134 - 20 general - 25 basic
-});
-
-test('adviseBuild skips owned items and is empty when the loop already works', () => {
-  const ch = champ();
-  const catalog = [{ id: 2, name: '기본 가속템', price: 3000, haste: 0, ult: 0, basic: 25, immobile: 0 }];
-  const owned = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, owned: [{ id: 0, name: '기본 가속템' }] });
-  assert.equal(owned.items.length, 0);
-  const done = c.adviseBuild({ champion: ch, abilities: lv(5, 5, 5, 3), haste: 300, items: {}, catalog, owned: [] });
-  assert.equal(done.base.shortfall, 0);
-  assert.equal(done.augments.length + done.items.length, 0);
 });
 
 test('cast time (선딜) of the refunding skill widens the window', () => {
@@ -143,9 +102,9 @@ test('a fixed target pair leads the list and drives the advice', () => {
   assert.equal(c.normalizeTarget('X+Q'), null);
   const ch = champ({ Q: 16, W: 8, E: 20, R: 60 });
   const ab = lv(5, 5, 5, 3);
-  const auto = c.adviseBuild({ champion: ch, abilities: ab, haste: 100, items: {}, catalog: [], owned: [] });
+  const auto = c.adviseAugments({ champion: ch, abilities: ab, haste: 100, items: {}, });
   assert.equal(auto.base.keys, 'Q+E');
-  const fixed = c.adviseBuild({ champion: ch, abilities: ab, haste: 100, items: {}, catalog: [], owned: [], target: 'W+Q' });
+  const fixed = c.adviseAugments({ champion: ch, abilities: ab, haste: 100, items: {}, target: 'W+Q' });
   assert.equal(fixed.base.keys, 'Q+W');
   assert.notEqual(fixed.base.shortfall, auto.base.shortfall);
   const { rows } = c.computeAll(ch, ab, 100, null, {});
@@ -195,67 +154,12 @@ test('a cast that sets the partner cooldown low enough needs no haste for that d
   assert.equal(big, none);
 });
 
-test('with 순수주의자 attack-speed items count as haste (0.65 per 1%)', () => {
-  const ch = champ();
-  const catalog = [
-    { id: 2, name: '기본 가속템', price: 3000, haste: 0, ult: 0, basic: 25, immobile: 0, attackSpeed: 0 },
-    { id: 5, name: '공속템', price: 2600, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 40 },
-    { id: 6, name: '공속 신발', price: 1100, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 25 },
-  ];
-  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, owned: [], limit: 5 };
-  // without 순수주의자 nothing changes: attack speed is not haste
-  const off = c.adviseBuild(args);
-  assert.equal(off.base.shortfall, 134);
-  assert.deepEqual(off.items.map((x) => x.name), ['기본 가속템']);
-  // with it: need 150, have 100; +40% AS = +26 haste, +25% AS = +16.25
-  const on = c.adviseBuild({ ...args, mods: { purist: true } });
-  assert.equal(on.base.shortfall, 50);
-  assert.deepEqual(on.items.map((x) => [x.name, x.shortfall]), [['공속템', 24], ['기본 가속템', 25], ['공속 신발', 34]]);
-  assert.equal(on.items[0].asHaste, 26);
-  assert.equal(on.items[1].asHaste, undefined);
-  assert.equal(c.PURIST_AS_RATE, 0.65);
-});
 
-test('adviseBuild leaves out items of the other damage kind', () => {
-  const ch = champ();
-  const catalog = [
-    { id: 3161, name: 'AD 기본 가속', price: 3100, haste: 0, ult: 0, basic: 25, immobile: 0, kind: 'ad' },
-    { id: 9001, name: 'AP 기본 가속', price: 3000, haste: 0, ult: 0, basic: 20, immobile: 0, kind: 'ap' },
-    { id: 9002, name: '탱커 기본 가속', price: 2800, haste: 0, ult: 0, basic: 15, immobile: 0, kind: 'tank' },
-  ];
-  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, owned: [] };
-  const names = (profile) => c.adviseBuild({ ...args, profile: { decided: true, ...profile } }).items.map((x) => x.name);
-  assert.deepEqual(names({ build: 'ap' }), ['AP 기본 가속']);
-  assert.deepEqual(names({ build: 'ad' }), ['AD 기본 가속']);
-  // a tank: tank items first although they add less haste
-  assert.deepEqual(names({ build: 'tank', damage: 'ap', tankOk: true }), ['탱커 기본 가속', 'AP 기본 가속']);
-});
-
-test('adviseBuild keeps attack-speed items for an AP build under 순수주의자', () => {
-  const ch = champ();
-  const catalog = [{ id: 9003, name: '공속템', price: 2500, haste: 0, ult: 0, basic: 0, immobile: 0, attackSpeed: 50, kind: 'ad' }];
-  const args = { champion: ch, abilities: lv(5, 5, 5, 3), haste: 100, items: {}, catalog, owned: [], profile: { build: 'ap', decided: true } };
-  assert.equal(c.adviseBuild(args).items.length, 0);
-  assert.equal(c.adviseBuild({ ...args, mods: { purist: true } }).items.length, 1);
-});
-
-test('no second pair of boots once finished boots are held', () => {
-  const champion = { spells: ['Q', 'W', 'E', 'R'].map((k) => ({ spellKey: k, name: k, cooldownCoefficients: [8, 8, 8, 8, 8] })) };
-  const args = {
-    champion, abilities: {}, haste: 0, items: {},
-    catalog: [{ id: 3158, name: '명석함의 아이오니아 장화', price: 900, haste: 10, kind: 'boots', boots: true }],
-  };
-  assert.equal(c.adviseBuild({ ...args, owned: [{ id: 3020, name: '마법사의 신발', boots: true }] }).items.length, 0);
-  assert.equal(c.adviseBuild({ ...args, owned: [{ id: 1001, name: '장화', boots: false }] }).items.length, 1);
-});
-
-test('haste of held components is not counted as gain', () => {
-  const champion = { spells: ['Q', 'W', 'E', 'R'].map((k) => ({ spellKey: k, name: k, cooldownCoefficients: [8, 8, 8, 8, 8] })) };
-  const args = { champion, abilities: {}, haste: 0, items: {}, catalog: [{ id: 3, name: '완성템', price: 2700, haste: 20, kind: 'ap', from: [2, 9] }] };
-  const info = new Map([[2, { id: 2, haste: 10, from: [1] }], [1, { id: 1, haste: 5, from: [] }]]);
-  const gain = (owned) => c.adviseBuild({ ...args, owned, info }).items[0].gain;
-  assert.equal(gain([]), 20);
-  assert.equal(gain([{ id: 2, name: '재료', haste: 10 }]), 10);
-  assert.equal(gain([{ id: 1, name: '재료의 재료', haste: 5 }]), 15); // one level deeper
-  assert.equal(gain([{ id: 7, name: '무관', haste: 10 }]), 20);
+test('순수주의자 is advised: equal cooldowns need 150 instead of 234', () => {
+  const args = { champion: champ(), abilities: lv(5, 5, 5, 3), haste: 100, items: {} };
+  const a = c.adviseAugments(args);
+  assert.equal(a.base.shortfall, 134);
+  assert.deepEqual(a.augments.map((x) => [x.id, x.shortfall]), [['purist', 50]]);
+  assert.ok(!c.adviseAugments({ ...args, mods: { purist: true } }).augments.some((x) => x.id === 'purist'));
+  assert.deepEqual(c.adviseAugments({ ...args, haste: 300 }).augments, []);
 });

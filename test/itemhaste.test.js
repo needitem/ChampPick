@@ -10,7 +10,7 @@ test('generalHaste reads the stats block in either word order', () => {
   assert.equal(ih.generalHaste('<mainText><stats>주문력 80</stats><passive>스킬 가속이 20 증가</passive></mainText>'), 0);
 });
 
-test('parseItemCatalog keeps buyable completed haste items, one per name', () => {
+test('parseItemCatalog keeps buyable completed items, one per name', () => {
   const items = [
     { id: 3118, name: '악의', priceTotal: 2800, from: [3916], to: [], description: '<stats><attention>20</attention> 스킬 가속</stats><passive>궁극기 가속이 20 증가합니다.</passive>' },
     { id: 223118, name: '악의', priceTotal: 2800, from: [3916], to: [], description: '<stats><attention>20</attention> 스킬 가속</stats>' },
@@ -49,12 +49,12 @@ test('attackSpeed reads bonus attack speed from the stats block', () => {
   assert.equal(ih.attackSpeed('<mainText><stats>주문력 80</stats><passive>공격 속도가 30% 증가</passive></mainText>'), 0);
 });
 
-test('parseItemCatalog keeps attack-speed items for 순수주의자', () => {
+test('parseItemCatalog keeps items without haste and reads attack speed', () => {
   const cat = ih.parseItemCatalog([
     { id: 3006, name: '광전사의 군화', priceTotal: 1100, to: [], categories: ['Boots'], description: '<stats><attention>25%</attention> 공격 속도</stats>' },
     { id: 3031, name: '무한의 대검', priceTotal: 3450, from: [1038], to: [], description: '<stats>공격력 65</stats>' },
   ]);
-  assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25]]);
+  assert.deepEqual(cat.map((x) => [x.name, x.attackSpeed]), [['광전사의 군화', 25], ['무한의 대검', 0]]);
 });
 
 test('parseItemCatalog records what the item is for', () => {
@@ -110,4 +110,12 @@ test('itemInfo: transformed items and finished boots', () => {
   assert.equal(info.get(3003).base, '');
   assert.equal(info.get(1001).boots, false);
   assert.equal(info.get(3020).boots, true);
+});
+
+test('an item that only turns into another by itself is still bought', () => {
+  const cat = ih.parseItemCatalog([
+    { id: 2526, name: '속삭이는 머리띠', priceTotal: 2250, from: [3070], to: [2530], description: '' },
+    { id: 2530, name: '악곡의 왕관', priceTotal: 2250, from: [], to: [], inStore: false, description: '' },
+  ]);
+  assert.deepEqual(cat.map((x) => x.id), [2526]);
 });

@@ -16,6 +16,7 @@
 // functions, no Electron or network, so they can be tested alone.
 
 const KNOWN = require('./data/cooldown-effects.json');
+const { dataValues } = require('./spellpower');
 
 const KEYS = ['Q', 'W', 'E', 'R'];
 const BASIC = ['Q', 'W', 'E'];
@@ -216,10 +217,10 @@ function delaysFromBin(bin, alias, keys) {
     let vals = Array.isArray(m.mChannelDuration) ? m.mChannelDuration : null;
     if (!vals || !vals.some((v) => v > 0)) {
       // Prefer names that describe the skill's own active time over e.g. SlowDuration.
-      const dvs = (m.mDataValues || []).filter((d) => d && Array.isArray(d.mValues) && /duration$/i.test(d.mName || ''));
-      const pick = (re) => dvs.find((d) => re.test(d.mName));
+      const dvs = [...dataValues(m)].filter(([n]) => /duration$/i.test(n));
+      const pick = (re) => dvs.find(([n]) => re.test(n));
       const dv = pick(/^spinduration$/i) || pick(/^channelduration$/i) || pick(/^(active|buff|total)?duration$/i) || pick(/spin|channel/i);
-      vals = dv ? dv.mValues : null;
+      vals = dv ? dv[1] : null;
     }
     if (!vals) return;
     // bin arrays carry a leading rank-0 entry: ranks start at index 1

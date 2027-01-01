@@ -15,7 +15,8 @@ const base = (over) => ({
   levels: { Q: 1, W: 2, E: 2, R: 1 },
   shortfall: 100,
   immobileKeys: [],
-  profile: { build: 'ap', decided: true },
+  plan: { side: 'ap' },
+  boots: { id: 3158 },
   items: [{ id: 6655 }],
   catalog,
   owned: [],
@@ -43,23 +44,23 @@ test('the item tip is the first advised item, with the reason', () => {
   assert.equal(item({ items: [{ id: 3118 }] }), '스킬 가속 먼저: 악의'); // no R in the pair
   assert.equal(item({ immobileKeys: ['E'], items: [{ id: 4005 }] }), 'CC 스킬 가속 먼저: 제국의 명령');
   assert.equal(item({ items: [{ id: 3161 }] }), '기본 스킬 가속 먼저: 쇼진의 창');
-  assert.equal(item({ items: [{ id: 3158 }, { id: 6655 }] }), '스킬 가속 먼저: 루덴의 메아리'); // boots have their own tip
+  assert.equal(item({ items: [{ id: 6655, role: '피해' }] }), '피해 먼저: 루덴의 메아리');
   assert.ok(!kinds(strategyTips(base({ items: [] }))).includes('item'));
 });
 
 test('boots and mana only when missing', () => {
   const t = strategyTips(base({ items: [{ id: 4005 }] }));
   assert.match(t.find((x) => x.kind === 'boots').text, /명석함의 아이오니아 장화/);
+  assert.ok(!kinds(strategyTips(base({ boots: null }))).includes('boots'));
   assert.ok(kinds(t).includes('mana'));
   const has = strategyTips(base({ owned: [{ name: '마법사의 신발', boots: true }, { name: '어둠불꽃 횃불', mana: true }] }));
-  assert.ok(!kinds(has).includes('boots'));
   assert.ok(!kinds(has).includes('mana'));
   assert.ok(!kinds(strategyTips(base({ resourceType: 'ENERGY' }))).includes('mana'));
 });
 
-test('loop already works: no buying tips', () => {
+test('loop already works: damage items only', () => {
   const t = strategyTips(base({ shortfall: 0, levels: { W: 5, E: 4 }, pair: { ...base().pair, current: { met: true } } }));
-  assert.deepEqual(kinds(t), ['done', 'note']);
+  assert.deepEqual(kinds(t), ['done', 'item', 'boots', 'note']);
 });
 
 test('at most MAX_TIPS tips', () => {
@@ -72,9 +73,16 @@ test('enough haste but levels missing is not called finished', () => {
   assert.ok(kinds(t).includes('levels'));
 });
 
-test('mana tip: not twice, and never a tank item for a marksman', () => {
-  assert.ok(!kinds(strategyTips(base())).includes('mana')); // the item tip already gives mana
-  const fh = { id: 3110, name: '얼어붙은 심장', price: 2500, haste: 20, kind: 'tank', mana: true };
-  const t = strategyTips(base({ items: [], catalog: [fh], profile: { build: 'ad', ranged: true } }));
-  assert.ok(!/얼어붙은/.test(t.map((x) => x.text).join()));
+
+test('mana tip: not when the item tip already gives mana', () => {
+  assert.ok(!kinds(strategyTips(base())).includes('mana'));
+});
+
+test('a gap items cannot close: say so and name the augments', () => {
+  const text = (over) => (strategyTips(base(over)).find((x) => x.kind === 'augment') || {}).text || '';
+  assert.equal(text({ shortfall: 100 }), '');
+  assert.match(text({ shortfall: 200 }), /순수주의자·무한 반복·유레카/);
+  assert.ok(!/순수주의자|유레카/.test(text({ shortfall: 200, purist: true, plan: { side: 'ad' } })));
+  const full = Array.from({ length: 5 }, (_, i) => ({ name: 'x' + i, price: 3000 }));
+  assert.match(text({ shortfall: 30, owned: full }), /무한 반복/); // one slot left
 });

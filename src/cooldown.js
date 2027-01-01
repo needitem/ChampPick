@@ -12,8 +12,6 @@
 // Base values come from the client's champion data (cooldownCoefficients per
 // rank). Ammo (charge) skills use their recharge time instead.
 
-const { suitTier } = require('./suit');
-
 const KEYS = ['Q', 'W', 'E', 'R'];
 
 // 아수라장 augments that change one skill's cooldown. Values: LoL wiki
@@ -347,16 +345,9 @@ function bestShortfall(champion, abilities, haste, mods, items, target) {
   };
 }
 
-// Build advice: which augment not yet taken, and which item not yet owned,
-// brings the best archmage pair closest to an infinite loop.
-//   catalog:   itemhaste.parseItemCatalog() entries
-//   owned:     items held (itemhaste.itemInfo entries). Not suggested again:
-//              the same item, what it was transformed from, a second pair of boots.
-//   profile:   suit.buildProfile(): items that do not suit the champion are
-//              left out, second choices come after the fitting ones
-//   info:      item id -> itemInfo, to look into recipes
-// Each suggestion: { kind, id, name, shortfall (after), gain, price? }.
-// Items: best suit first, then remaining shortfall, bigger gain, cheaper item.
+// Augment advice: which augment not yet taken brings the goal pair closest to
+// an infinite loop. Items are ranked in build.js.
+// Each suggestion: { kind, id, name, shortfall (after), gain }.
 // An augment counts as specific when its haste goes to one skill or one kind
 // of skill (key or target), not to every skill alike (cdr, general haste).
 function isSpecificAugment(a) {
@@ -384,22 +375,21 @@ function usedUpHaste(item, owned, info) {
   return walk(item.from, 0);
 }
 
-function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog, owned, info, target, profile, limit = 3 }) {
+function adviseAugments({ champion, abilities, haste, mods: modsIn, items, target, limit = 3 }) {
   const mods = normalizeMods(modsIn);
   const h = haste || 0;
   const it = items || {};
   const base = bestShortfall(champion, abilities, h, mods, it, target);
   if (!base) return null;
-  const out = { base, augments: [], items: [] };
+  const out = { base, augments: [] };
   if (base.shortfall === 0) return out;
 
-  const rank = (a, b) => (a.tier || 0) - (b.tier || 0) || a.shortfall - b.shortfall || b.gain - a.gain || (a.price || 0) - (b.price || 0);
+  const rank = (a, b) => a.shortfall - b.shortfall || b.gain - a.gain;
 
-  // Augments: only skill-specific or situational haste is recommended (one
-  // skill, the ultimate, dash / spinning / immobilizing skills, basic skills);
-  // 순수주의자 (every skill alike) is left out. Items count general haste too.
+  // Skill-specific or situational haste, and 순수주의자: it lowers the haste an
+  // equal pair needs from 234 to 150, more than any item does.
   for (const a of AUGMENTS) {
-    if (mods[a.id] || !isSpecificAugment(a)) continue;
+    if (mods[a.id] || !(isSpecificAugment(a) || a.cdr)) continue;
     const r = bestShortfall(champion, abilities, h, { ...mods, [a.id]: true }, it, target);
     if (!r) continue;
     const gain = base.shortfall - r.shortfall;
@@ -425,49 +415,15 @@ function adviseBuild({ champion, abilities, haste, mods: modsIn, items, catalog,
     }
   }
 
-  // With 순수주의자 an item's bonus attack speed becomes ability haste, so
-  // attack-speed items join the list. The haste the game reports already holds
-  // what my own attack speed gives (확인 필요), so only the new item's part is
-  // added here. Without 순수주의자 nothing changes.
-  const asRate = mods.purist ? PURIST_AS_RATE : 0;
-  const held = owned || [];
-  const heldNames = new Set(held.flatMap((o) => [o.name, o.base]).filter(Boolean));
-  const hasBoots = held.some((o) => o.boots);
-  for (const c of catalog || []) {
-    if (heldNames.has(c.name) || (hasBoots && c.boots)) continue;
-    const asHaste = asRate * (c.attackSpeed || 0);
-    let tier = suitTier(c, profile);
-    // 순수주의자 turns an AD item's attack speed into haste, also for AP
-    if (tier === null && asHaste > 0 && (c.kind === 'ad' || c.kind === 'bruiser')) tier = 1;
-    if (tier === null) continue;
-    const general = (c.haste || 0) - usedUpHaste(c, held, info);
-    if (!(general > 0 || c.ult > 0 || c.basic > 0 || c.immobile > 0 || asHaste > 0)) continue;
-    const withItem = {
-      ...it,
-      ult: (it.ult || 0) + (c.ult || 0),
-      basic: (it.basic || 0) + (c.basic || 0),
-      immobile: (it.immobile || 0) + (c.immobile || 0),
-    };
-    // judged on all the haste it adds: general ability haste (every skill),
-    // skill-specific haste and, with 순수주의자, its attack speed as haste
-    const r = bestShortfall(champion, abilities, h + general + asHaste, mods, withItem, target);
-    if (!r) continue;
-    const gain = base.shortfall - r.shortfall;
-    if (gain > 0) {
-      const row = { kind: 'item', id: c.id, name: c.name, price: c.price, tier, shortfall: r.shortfall, gain, keys: r.keys };
-      if (asHaste > 0) row.asHaste = Math.round(asHaste * 10) / 10;
-      out.items.push(row);
-    }
-  }
-
   out.augments.sort(rank).splice(limit);
-  out.items.sort(rank).splice(limit);
   return out;
 }
 
 module.exports = {
+  ARCHMAGE_REFUND,
   AUGMENTS,
-  adviseBuild,
+  adviseAugments,
+  usedUpHaste,
   PURIST_AS_RATE,
   isSpecificAugment,
   bestShortfall,

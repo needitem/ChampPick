@@ -90,16 +90,23 @@ function asTag(x) {
   return x.asHaste ? ' <span class="as-tag">공속→가속 +' + esc(Math.round(x.asHaste)) + '</span>' : '';
 }
 
+// "→ 120" (haste still missing after it), or what the item is for
+function afterHtml(x, cls) {
+  if (!x.gain) return '<span class="' + cls + '">' + esc(x.role || '') + '</span>';
+  return '<span class="' + cls + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '충분') + '</span>';
+}
+
 function nextCard(s) {
   const a = s.advice;
-  if (!a || !a.base || a.base.shortfall === 0) return ''; // nothing to buy: card hidden
+  if (!a || !a.base) return '';
+  if (!(a.items || []).length && !(a.augments || []).length && !a.boots) return ''; // nothing left to buy
   const html = ['<section class="card"><div class="c-label">다음 구매</div>'];
-  const items = (a.items || []).slice(0, 2);
+  const items = (a.items || []).slice(0, 3);
   if (!items.length) html.push('<div class="c-dim">도움 되는 아이템 없음</div>');
   for (const x of items) {
     html.push(
       '<div class="c-row"><span class="c-name">' + esc(x.name) + asTag(x) + '</span>' +
-        '<span class="c-after' + (x.shortfall ? '' : ' ok') + '">→ ' + (x.shortfall ? esc(x.shortfall) : '충분') + '</span></div>'
+        afterHtml(x, 'c-after') + '</div>'
     );
   }
   const aug = (a.augments || [])[0];
@@ -204,14 +211,14 @@ function miniHtml(s) {
     '<div class="m-top"><span class="m-num">' + (short ? esc(short) : now ? '가능' : '레벨') + '</span>' +
       '<span class="m-cap">' + esc(name) + '<br>' + (short ? '남은 가속' : now ? '무한쿨' : esc(levelTodo(s, p))) + '</span></div>'
   );
-  if (short) {
+  if (s.advice) {
     const items = ((s.advice && s.advice.items) || []).slice(0, 2);
     html.push('<div class="m-items">');
     if (!items.length) html.push('<div class="m-item m-none">추천 아이템 없음</div>');
     for (const x of items) {
       html.push(
         '<div class="m-item"><span class="m-name">' + esc(x.name) + asTag(x) + '</span>' +
-          '<span class="m-after' + (x.shortfall ? '' : ' ok') + '">' + (x.shortfall ? '→ ' + esc(x.shortfall) : '→ 충분') + '</span></div>'
+          afterHtml(x, 'm-after') + '</div>'
       );
     }
     html.push('</div>');

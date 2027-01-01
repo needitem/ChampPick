@@ -18,6 +18,7 @@ const { createItemData } = require('./itemdata');
 const ranked = require('./ranked');
 const lcuws = require('./lcuws');
 const settings = require('./settings');
+const edition = require('./edition');
 const holdkey = require('./holdkey');
 const mechanics = require('./mechanics');
 const { computeAll, computePairs, orderPairs, normalizeTarget, adviseBuild, normalizeMods, DEFAULT_MODS, AUGMENTS } = require('./cooldown');
@@ -220,7 +221,7 @@ function createWindow() {
     alwaysOnTop: true,
     skipTaskbar: false,
     show: false,
-    title: 'ChampPick',
+    title: edition.title,
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -229,6 +230,7 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
+  win.on('page-title-updated', (e) => e.preventDefault()); // keep the edition's title
   // a (re)loaded page has no state yet: allow the next identical payload through
   win.webContents.on('did-finish-load', () => {
     lastStateJson = '';
@@ -368,7 +370,9 @@ async function poll() {
   await loadChampionNames();
   lcuws.connect(creds, onWsSession); // no-op while connected
 
-  if (LIVE_PHASES.has(phase)) {
+  // Lite edition: no in-game panel, so the live API is never queried; the code
+  // below hides the window until the game is over.
+  if (edition.inGamePanel && LIVE_PHASES.has(phase)) {
     // Folded to the dot: nothing to show, so do not query the game at all.
     if (liveGame && windowMode === 'game' && collapsed.game) {
       liveGame.key = ''; // repaint with fresh values when unfolded
@@ -854,7 +858,9 @@ ipcMain.handle('get-settings', async () => {
     champions,
     spells: creds ? await getSpellList() : [],
     holdKeys: settings.HOLD_KEYS,
-    holdAvailable: holdkey.available(),
+    holdAvailable: edition.inGamePanel && holdkey.available(),
+    inGamePanel: edition.inGamePanel,
+    title: edition.title,
   };
 });
 

@@ -1,12 +1,13 @@
 {
   "name": "champpick",
-  "version": "1.6.4",
+  "version": "1.7.0",
   "description": "LoL ARAM/Brawl champ select overlay - shows bench champions and swaps on click via the local LCU API",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
-    "package": "electron-builder --win portable zip --x64"
+    "package": "electron-builder --win portable zip --x64",
+    "package:lite": "electron-builder --config electron-builder.lite.js --win portable zip --x64"
   },
   "devDependencies": {
     "electron": "^33.0.0",

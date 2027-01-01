@@ -19,6 +19,7 @@ async function openSettings() {
   contentEl.innerHTML = '<div class="empty">불러오는 중…</div>';
   cfg = await window.champpick.getSettings();
   if (!settingsOpen) return;
+  statusEl.textContent = '설정 · ' + cfg.title;
   renderSettings();
 }
 
@@ -69,12 +70,7 @@ function spellRow(key, pair) {
   );
 }
 
-function renderSettings() {
-  const st = cfg.settings;
-  const html = [];
-  html.push('<label class="opt"><input type="checkbox" id="opt-swap"' + (st.autoSwap ? ' checked' : '') + ' /> 선호 챔피언 자동 교체</label>');
-  html.push('<div class="hint">벤치에 더 높은 순위의 선호 챔피언이 나오면 바로 가져옵니다.</div>');
-
+function pushHoldKey(html, st) {
   html.push('<div class="section-label">게임 중 전체 보기 키</div>');
   const keys = cfg.holdKeys || [];
   html.push(
@@ -89,6 +85,15 @@ function renderSettings() {
         : '이 PC에서는 키를 읽을 수 없어, 게임 패널을 눌러서 전체 보기로 바꿉니다.') +
       '</div>'
   );
+}
+
+function renderSettings() {
+  const st = cfg.settings;
+  const html = [];
+  html.push('<label class="opt"><input type="checkbox" id="opt-swap"' + (st.autoSwap ? ' checked' : '') + ' /> 선호 챔피언 자동 교체</label>');
+  html.push('<div class="hint">벤치에 더 높은 순위의 선호 챔피언이 나오면 바로 가져옵니다.</div>');
+
+  if (cfg.inGamePanel) pushHoldKey(html, st); // the lite edition has no in-game panel
 
   html.push('<div class="section-label">선호 챔피언 (위가 우선)</div>');
   if (!st.favorites.length) {

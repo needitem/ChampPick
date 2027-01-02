@@ -25,6 +25,7 @@ const { computeAll, computePairs, orderPairs, normalizeTarget, normalizeMods, DE
 const { adviseBuild } = require('./build');
 const { strategyTips } = require('./strategy');
 const { buildProfile } = require('./suit');
+const { createTroll } = require('./troll');
 
 // One overlay at a time: a second copy would double every automatic swap.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -60,6 +61,22 @@ const declined = new Set();
 let lastMyChamp = 0; // my champion at the previous session update
 let autoTarget = 0; // champion our own auto swap is currently requesting
 let spellList = null; // summoner spells usable in ARAM / 아수라장
+
+// Flips through the bench at the end of champ select (troll.js).
+const troll = createTroll({
+  swap: (id) => request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + id, null, { timeout: 1000 }),
+  getSession: async () => {
+    const sess = await request(creds, 'GET', '/lol-champ-select/v1/session', null, { timeout: 1000 });
+    lastSess = sess; // the panel and the spells follow the champion it landed on
+    trackMyChampion(sess);
+    return sess;
+  },
+  onChange: () => {
+    if (!creds || !lastSess) return;
+    if (!troll.running()) runAutomation(lastSess); // spells for the champion it landed on
+    send('state', buildState(lastSess));
+  },
+});
 
 const POLL_MS_FAST = 1000; // champ select: swaps must feel instant
 const POLL_MS_SLOW = 2000; // lobby / in game
@@ -435,6 +452,7 @@ function onWsSession(sess) {
 function onChampSelectSession(sess) {
   if (!creds || !sess) return;
   lastSess = sess;
+  troll.onSession(sess);
   trackMyChampion(sess);
   runAutomation(sess);
   setWindowMode('pick');
@@ -448,7 +466,7 @@ function trackMyChampion(sess) {
   const me = (sess.myTeam || []).find((p) => p.cellId === sess.localPlayerCellId);
   const cur = (me && me.championId) || 0;
   if (!cur || cur === lastMyChamp) return;
-  if (lastMyChamp && cur !== autoTarget) {
+  if (lastMyChamp && cur !== autoTarget && !troll.running()) {
     declined.add(lastMyChamp);
     if (favRank(lastMyChamp) !== Infinity) {
       autoMsg = '자동 교체 제외: ' + (championNames[lastMyChamp] || '#' + lastMyChamp);
@@ -459,6 +477,7 @@ function trackMyChampion(sess) {
 }
 
 function resetChampSelect() {
+  troll.reset();
   declined.clear();
   lastMyChamp = 0;
   autoTarget = 0;
@@ -490,12 +509,13 @@ function pickSwapTarget(sess) {
 }
 
 function runAutomation(sess) {
+  if (troll.running()) return; // neither swaps nor spells while it flips
   autoSwap(sess);
   autoSpells(sess);
 }
 
 async function autoSwap(sess) {
-  if (!settings.get().autoSwap || swapInFlight) return;
+  if (!settings.get().autoSwap || swapInFlight || troll.busy()) return;
   const target = pickSwapTarget(sess);
   if (!target) return;
   if (target !== swapRetryFor) {
@@ -827,6 +847,7 @@ function buildState(sess) {
     declined: [...declined],
     autoSwap: settings.get().autoSwap,
     autoMsg,
+    troll: troll.state(),
   };
 }
 
@@ -836,6 +857,7 @@ ipcMain.handle('swap', async (_e, championId) => {
   if (!Number.isInteger(championId) || championId <= 0 || championId > 100000) {
     return { ok: false, error: '잘못된 챔피언' };
   }
+  if (troll.running()) return { ok: false, error: 'troll 진행 중' };
   try {
     await request(
       creds,
@@ -848,8 +870,12 @@ ipcMain.handle('swap', async (_e, championId) => {
   }
 });
 
+ipcMain.handle('troll-enable', (_e, on) => troll.setEnabled(on === true));
+ipcMain.handle('troll-reserve', (_e, id) => Number.isInteger(id) && troll.reserve(id));
+
 ipcMain.handle('reroll', async () => {
   if (!creds) return { ok: false, error: '클라이언트 연결 없음' };
+  if (troll.running()) return { ok: false, error: 'troll 진행 중' };
   try {
     await request(creds, 'POST', '/lol-champ-select/v1/session/my-selection/reroll');
     return { ok: true };

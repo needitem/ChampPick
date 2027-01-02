@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('champpick', {
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   swap: (championId) => ipcRenderer.invoke('swap', championId),
   reroll: () => ipcRenderer.invoke('reroll'),
+  trollEnable: (on) => ipcRenderer.invoke('troll-enable', on),
+  trollReserve: (championId) => ipcRenderer.invoke('troll-reserve', championId),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
   setMods: (patch) => ipcRenderer.invoke('set-mods', patch),

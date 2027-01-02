@@ -290,6 +290,34 @@ body {
   color: #c8aa6e;
 }
 
+/* troll: champion to end on */
+.btn.on {
+  color: #10141c;
+  background: #c8aa6e;
+}
+.btn.on:hover:not(:disabled) {
+  background: #d8bd84;
+}
+.mychamp.pickable {
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+}
+.reserved .champ-icon {
+  border-color: #e0645c;
+}
+.troll-badge {
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  background: #c2453d;
+  border-radius: 6px;
+}
+.bench-item .troll-badge {
+  position: absolute;
+  top: 38px;
+}
+
 /* Settings */
 .opt {
   -webkit-app-region: no-drag;

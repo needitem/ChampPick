@@ -71,6 +71,11 @@ const troll = createTroll({
     trackMyChampion(sess);
     return sess;
   },
+  // The last run only, so a swap the client refused can be told from no run at all.
+  onDone: (r) => {
+    const f = path.join(app.getPath('userData'), 'troll-last.json');
+    fs.writeFile(f, JSON.stringify({ at: new Date().toISOString(), ...r }), () => {});
+  },
   onChange: () => {
     if (!creds || !lastSess) return;
     if (!troll.running()) runAutomation(lastSess); // spells for the champion it landed on

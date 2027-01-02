@@ -198,7 +198,7 @@ function trollText(s) {
   if (t.running) return 'troll 진행 중…';
   if (t.note) return 'troll: ' + t.note;
   if (!t.enabled) return '';
-  return t.target ? 'troll 예약: ' + nameOf(s, t.target) + ' · 끝나기 직전에 시작' : 'troll ON · 마지막에 고를 챔피언을 클릭';
+  return t.target ? 'troll 예약: ' + nameOf(s, t.target) + ' · 끝나기 직전에 시작' : 'troll ON · 지금 챔피언으로 끝남 (다른 챔피언은 클릭)';
 }
 
 function renderChampSelect(s) {

@@ -1,8 +1,8 @@
 'use strict';
 
-// "troll" swap: the user reserves a champion, and just before champ select ends
-// the app flips through the other bench champions in order and lands on the
-// reserved one.
+// "troll" swap: just before champ select ends the app flips through the bench
+// champions in order and lands on the reserved one, or on the champion held when
+// it started if none was reserved.
 //
 //   deadline - FINAL_MS - CYCLE_MS   start flipping
 //   deadline - FINAL_MS              take the reserved champion, retry until it is mine
@@ -15,7 +15,8 @@ const CYCLE_MS = 2000;
 const FINAL_MS = 800; // left for the last swap and its retries
 const GAP_MS = 150; // between swaps, so the client is not flooded
 const MAX_FAILS = 2; // refused swaps in a row before going for the reserved one
-const OPEN_PHASES_OUT = new Set(['PLANNING', 'GAME_STARTING']);
+// Bench swaps belong to FINALIZATION; in BAN_PICK champions are still being chosen.
+const OPEN_PHASES_OUT = new Set(['PLANNING', 'BAN_PICK', 'GAME_STARTING']);
 
 function myChampion(sess) {
   const me = ((sess && sess.myTeam) || []).find((p) => p.cellId === sess.localPlayerCellId);
@@ -43,6 +44,7 @@ function createTroll({
   swap,
   getSession,
   onChange = () => {},
+  onDone = () => {}, // what the run did, for finding out why one went wrong
   now = Date.now,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   setTimer = setTimeout,
@@ -67,7 +69,7 @@ function createTroll({
 
   function arm() {
     disarm();
-    if (!enabled || !target || running || !sess) return;
+    if (!enabled || running || !sess) return;
     const phase = (sess.timer && sess.timer.phase) || '';
     if (doneIn === phase) return;
     deadline = deadlineOf(sess, now());
@@ -83,10 +85,22 @@ function createTroll({
     const live = () => mine === round;
     running = true;
     doneIn = phase;
-    onChange();
-    const goal = target;
-    const finalAt = deadline - FINAL_MS;
     let held = myChampion(sess);
+    if (!target) target = held;
+    const goal = target;
+    onChange();
+    const finalAt = deadline - FINAL_MS;
+    const steps = []; // [champion, ms left, refusal]
+    const trySwap = async (id) => {
+      const step = [id, Math.round(deadline - now())];
+      steps.push(step);
+      try {
+        await swap(id);
+      } catch (e) {
+        step.push(String((e && e.message) || e).slice(0, 120));
+        throw e;
+      }
+    };
     const others = benchIds(sess).filter((id) => id !== goal);
     if (held && held !== goal) others.push(held); // mine goes to the bench with the first swap
     let fails = 0;
@@ -97,7 +111,7 @@ function createTroll({
         continue;
       }
       try {
-        await swap(id);
+        await trySwap(id);
         held = id;
         fails = 0;
       } catch (e) {
@@ -109,7 +123,7 @@ function createTroll({
     let got = false;
     while (live() && !got && now() < deadline) {
       try {
-        if (held !== goal) await swap(goal);
+        if (held !== goal) await trySwap(goal);
       } catch (e) {
         /* checked below, then retried */
       }
@@ -121,6 +135,7 @@ function createTroll({
       got = held === goal;
       if (!got) await sleep(GAP_MS);
     }
+    onDone({ goal, got, bench: benchIds(sess), steps });
     if (!live()) return;
     running = false;
     note = got ? '' : '예약한 챔피언을 가져오지 못했습니다';

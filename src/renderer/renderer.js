@@ -195,15 +195,17 @@ function render(s) {
 
 function trollText(s) {
   const t = s.troll || {};
-  if (t.running) return 'troll 진행 중…';
+  if (t.running) return 'troll ' + (t.enabled ? '진행 중' : '멈추는 중') + ' · 마지막: ' + nameOf(s, t.target) + (t.enabled ? ' (클릭해서 변경)' : '');
   if (t.note) return 'troll: ' + t.note;
   if (!t.enabled) return '';
-  return t.target ? 'troll 예약: ' + nameOf(s, t.target) + ' · 끝나기 직전에 시작' : 'troll ON · 지금 챔피언으로 끝남 (다른 챔피언은 클릭)';
+  return 'troll ON' + (t.target ? ' · 마지막: ' + nameOf(s, t.target) : ' · 교체가 열리면 바로 시작');
 }
 
 function renderChampSelect(s) {
   const html = [];
   const troll = s.troll || {};
+  // while it flips, champions keep their places so they can be clicked
+  const bench = troll.running ? troll.pool : s.bench;
   const reserved = (id) => (troll.enabled && id && troll.target === id ? ' reserved' : '');
   const trollTag = (id) => (reserved(id) ? '<span class="troll-badge">마지막</span>' : '');
 
@@ -217,13 +219,13 @@ function renderChampSelect(s) {
     html.push(
       '<div class="section-label">교체 가능 (벤치 ' + s.bench.length + ')</div>'
     );
-    if (s.bench.length === 0) {
+    if (bench.length === 0) {
       html.push(
         '<div class="empty compact">교체 가능한 챔피언이 없습니다</div>'
       );
     } else {
       html.push('<div class="grid">');
-      for (const id of s.bench) {
+      for (const id of bench) {
         const fav = (s.favorites || []).indexOf(id);
         html.push('<div class="bench-item' + (fav >= 0 ? ' fav' : '') + reserved(id) + '" data-id="' + id + '">');
         html.push(champImg(s, id, 'champ-icon'));
@@ -275,8 +277,8 @@ function renderChampSelect(s) {
   );
   if (s.benchEnabled) {
     html.push(
-      '<button class="btn' + (troll.enabled ? ' on' : '') + '" id="troll" title="끝나기 약 3초 전부터 2초 동안 벤치 챔피언을 차례로 바꾸다가 예약한 챔피언으로 마무리"' +
-        (troll.running ? ' disabled' : '') + '>troll ' + (troll.enabled ? 'ON' : 'OFF') + '</button>'
+      '<button class="btn' + (troll.enabled ? ' on' : '') + '" id="troll" title="벤치 챔피언을 계속 차례로 바꾸다가 픽창이 끝나기 직전에 고른 챔피언으로 마무리"' +
+        (troll.running && !troll.enabled ? ' disabled' : '') + '>troll ' + (troll.enabled ? 'ON' : 'OFF') + '</button>'
     );
   }
   html.push('</div>');
@@ -285,12 +287,12 @@ function renderChampSelect(s) {
   contentEl.innerHTML = html.join('');
 
   contentEl.querySelectorAll('.bench-item').forEach((el) => {
-    if (busy || troll.running) el.classList.add('busy');
-    el.onclick = () => {
-      const id = parseInt(el.dataset.id, 10);
-      if (troll.enabled) window.champpick.trollReserve(id);
-      else doSwap(id);
-    };
+    const id = parseInt(el.dataset.id, 10);
+    if (busy || (troll.running && !troll.enabled)) el.classList.add('busy');
+    // redrawn several times a second while it flips: a press must count at once,
+    // the element may be gone before the button is released
+    if (troll.running) el.onpointerdown = (ev) => ev.button === 0 && window.champpick.trollReserve(id);
+    else el.onclick = () => (troll.enabled ? window.champpick.trollReserve(id) : doSwap(id));
     el.oncontextmenu = (ev) => {
       ev.preventDefault();
       toggleFavorite(parseInt(el.dataset.id, 10));
@@ -302,7 +304,7 @@ function renderChampSelect(s) {
     rr.onclick = doReroll;
   }
   const tr = s.benchEnabled && document.getElementById('troll');
-  if (tr) tr.onclick = () => window.champpick.trollEnable(!troll.enabled);
+  if (tr) tr[troll.running ? 'onpointerdown' : 'onclick'] = () => window.champpick.trollEnable(!troll.enabled);
   const mc = troll.enabled && !troll.running && document.getElementById('mychamp');
   if (mc) mc.onclick = () => window.champpick.trollReserve(s.myChampId);
 }

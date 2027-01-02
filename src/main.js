@@ -62,7 +62,8 @@ let lastMyChamp = 0; // my champion at the previous session update
 let autoTarget = 0; // champion our own auto swap is currently requesting
 let spellList = null; // summoner spells usable in ARAM / 아수라장
 
-// Flips through the bench at the end of champ select (troll.js).
+// Flips through the bench during champ select (troll.js).
+const trollLog = []; // recent events, so "did not start" can be told from "refused"
 const troll = createTroll({
   swap: (id) => request(creds, 'POST', '/lol-champ-select/v1/session/bench/swap/' + id, null, { timeout: 1000 }),
   getSession: async () => {
@@ -71,15 +72,10 @@ const troll = createTroll({
     trackMyChampion(sess);
     return sess;
   },
-  // The last run only, so a swap the client refused can be told from no run at all.
-  onDone: (r) => {
-    const f = path.join(app.getPath('userData'), 'troll-last.json');
-    fs.writeFile(f, JSON.stringify({ at: new Date().toISOString(), ...r }), () => {});
-  },
-  onChange: () => {
-    if (!creds || !lastSess) return;
-    if (!troll.running()) runAutomation(lastSess); // spells for the champion it landed on
-    send('state', buildState(lastSess));
+  onEvent: (e) => {
+    trollLog.push({ at: new Date().toISOString(), ...e });
+    if (trollLog.length > 30) trollLog.shift();
+    fs.writeFile(path.join(app.getPath('userData'), 'troll-last.json'), JSON.stringify(trollLog), () => {});
   },
 });
 

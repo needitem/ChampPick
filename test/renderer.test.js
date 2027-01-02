@@ -106,16 +106,20 @@ test('the answer does not draw over another screen', async () => {
   assert.match(p.status(), /대기 중/);
 });
 
-test('troll: a click reserves instead of swapping, and the bench locks while it runs', () => {
+test('troll: clicks choose the last champion, also while it flips, and places stay put', () => {
   const calls = [];
   const p = page({ swap: (id) => calls.push(['swap', id]), trollReserve: (id) => calls.push(['reserve', id]) });
-  p.send({ ...state(), troll: { enabled: true, target: 0, running: false, note: '' } });
+  const at = (troll) => p.send({ ...state(), troll: { enabled: true, target: 0, running: false, note: '', pool: [], ...troll } });
+  at({});
   p.bench()[1].onclick();
   assert.deepEqual(calls, [['reserve', 3]]);
   assert.match(p.status(), /troll ON/);
-  p.send({ ...state(), troll: { enabled: true, target: 3, running: true, note: '' } });
-  assert.equal(p.greyed(), 2);
-  assert.match(p.status(), /진행 중/);
-  p.send({ ...state(), troll: { enabled: false, target: 0, running: false, note: '' } });
+  at({ target: 3, running: true, pool: [1, 2, 3] });
   assert.equal(p.greyed(), 0);
+  assert.equal(p.bench().length, 3);
+  p.bench()[0].onpointerdown({ button: 0 });
+  assert.deepEqual(calls[1], ['reserve', 1]);
+  assert.match(p.status(), /진행 중/);
+  at({ enabled: false, target: 3, running: true, pool: [1, 2, 3] });
+  assert.equal(p.greyed(), 3);
 });

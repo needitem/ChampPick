@@ -2,170 +2,161 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createTroll, deadlineOf, CYCLE_MS, FINAL_MS, GAP_MS } = require('../src/troll');
+const { createTroll, deadlineOf, FINAL_MS, GAP_MS } = require('../src/troll');
 
-// A fake client with its own clock: swaps take `lag` ms, the clock only moves
-// while something waits.
-function client({ mine = 1, bench = [2, 3, 4], left = 10000, lag = 40, refuse = () => false } = {}) {
+// A fake client with its own clock: swaps take `lag` ms and push a session, as
+// the real one does; the clock only moves while something waits.
+function client({ mine = 1, bench = [2, 3, 4], left = 6000, lag = 40, phase = 'FINALIZATION', refuse = () => false, each = () => {} } = {}) {
   let t = 1000000;
-  const end = t + left;
-  const log = [];
-  let timer = null;
-  const c = { mine, bench: [...bench], log, end, now: () => t };
+  const c = { mine, bench: [...bench], phase, log: [], events: [], end: t + left, now: () => t };
   c.session = () => ({
     localPlayerCellId: 0,
     myTeam: [{ cellId: 0, championId: c.mine }],
     benchChampions: c.bench.map((championId) => ({ championId })),
-    timer: { phase: 'FINALIZATION', adjustedTimeLeftInPhase: end - t, internalNowInEpochMs: t, isInfinite: false },
+    timer: { phase: c.phase, adjustedTimeLeftInPhase: c.end - t, internalNowInEpochMs: t, isInfinite: false },
   });
+  c.push = () => c.troll.onSession(c.session());
   c.troll = createTroll({
     swap: async (id) => {
       t += lag;
-      log.push([id, t]);
-      if (t >= end || !c.bench.includes(id) || refuse(id, log.length)) throw new Error('refused');
+      c.log.push([id, t]);
+      each(c, c.log.length);
+      if (t >= c.end || !c.bench.includes(id) || refuse(id, c.log.length)) throw new Error('refused');
       c.bench[c.bench.indexOf(id)] = c.mine;
       c.mine = id;
+      c.push();
     },
     getSession: async () => c.session(),
+    onEvent: (e) => c.events.push(e),
     now: () => t,
-    sleep: async (ms) => { t += ms; },
-    setTimer: (fn, ms) => (timer = { fn, at: t + ms }),
-    clearTimer: () => (timer = null),
-    onDone: (r) => (c.done = r),
+    sleep: async (ms) => {
+      t += Math.max(1, ms);
+    },
   });
-  c.armed = () => timer;
-  c.fire = async () => {
-    const x = timer;
-    timer = null;
-    t = x.at;
-    x.fn();
-    for (let i = 0; i < 400 && c.troll.running(); i++) await new Promise((r) => setImmediate(r));
+  c.ids = () => c.log.map((x) => x[0]);
+  c.finish = async () => {
+    for (let i = 0; i < 3000 && c.troll.running(); i++) await new Promise((r) => setImmediate(r));
+    assert.equal(c.troll.running(), false);
   };
-  c.start = (id) => {
-    c.troll.onSession(c.session());
-    c.troll.setEnabled(true);
-    return c.troll.reserve(id);
-  };
+  c.push();
   return c;
 }
 
-test('flips through the others in order for 2 seconds, then lands on the reserved one', async () => {
+test('starts the moment it is switched on, flips in turn, ends on the champion held', async () => {
   const c = client();
-  assert.ok(c.start(3));
-  assert.equal(c.armed().at, c.end - FINAL_MS - CYCLE_MS);
-  await c.fire();
-  const ids = c.log.map((x) => x[0]);
-  assert.deepEqual(ids.slice(0, 4), [2, 4, 1, 2]); // bench order, then the one I held
-  assert.ok(!ids.slice(0, -1).includes(3));
-  assert.equal(ids.at(-1), 3);
-  assert.equal(c.mine, 3);
+  c.troll.setEnabled(true);
+  assert.equal(c.troll.running(), true);
+  await c.finish();
+  assert.ok(c.log[0][1] < c.end - 5900); // at once
+  assert.deepEqual(c.ids().slice(0, 6), [2, 3, 4, 2, 3, 4]);
+  assert.ok(c.log.length > 12);
+  assert.equal(c.mine, 1);
   const last = c.log.at(-1)[1];
-  assert.ok(last > c.end - FINAL_MS - GAP_MS - 100 && last < c.end);
-  assert.equal(c.troll.running(), false);
-  assert.equal(c.troll.state().note, '');
+  assert.ok(last > c.end - FINAL_MS - 2 * GAP_MS && last < c.end - FINAL_MS + GAP_MS);
+  assert.ok(c.troll.busy()); // auto swap does not take over afterwards
+  c.push();
+  assert.equal(c.troll.running(), false); // once per champ select
 });
 
-test('the champion I already hold can be reserved and comes back', async () => {
-  const c = client();
-  assert.ok(c.start(1));
-  await c.fire();
-  assert.ok(c.log.length > 3);
+test('a champion clicked while it runs is the one it ends on', async () => {
+  const c = client({ each: (x, n) => n === 4 && x.troll.reserve(3) });
+  c.troll.setEnabled(true);
+  await c.finish();
+  assert.equal(c.mine, 3);
+  assert.ok(!c.ids().slice(5, -1).includes(3)); // left alone until the end
+  assert.ok(c.ids().slice(5).includes(1)); // the first one now takes part
+});
+
+test('switched on while picking: waits for the swap phase, keeps the choice', async () => {
+  const c = client({ phase: 'BAN_PICK' });
+  c.troll.setEnabled(true);
+  assert.ok(c.troll.reserve(4));
+  assert.equal(c.troll.running(), false);
+  c.phase = 'FINALIZATION';
+  c.push();
+  assert.equal(c.troll.running(), true);
+  await c.finish();
+  assert.equal(c.mine, 4);
+});
+
+test('switching off stops at once and takes the chosen champion; on again restarts', async () => {
+  const c = client({ left: 20000, each: (x, n) => n === 5 && x.troll.setEnabled(false) });
+  c.troll.setEnabled(true);
+  await c.finish();
+  assert.ok(c.log.length <= 7);
+  assert.equal(c.mine, 1);
+  assert.deepEqual(c.troll.state(), { enabled: false, target: 0, running: false, note: '', pool: [] });
+  assert.equal(c.troll.busy(), false);
+  c.troll.setEnabled(true);
+  assert.equal(c.troll.running(), true);
+  await c.finish();
   assert.equal(c.mine, 1);
 });
 
-test('nothing else on the bench: only the reserved one is taken, or nothing is done', async () => {
-  const one = client({ bench: [2] });
-  one.start(2);
-  await one.fire();
-  assert.equal(one.mine, 2);
-  assert.deepEqual(one.log.map((x) => x[0]), [2]);
-  const none = client({ bench: [] });
-  none.start(1);
-  await none.fire();
-  assert.equal(none.log.length, 0);
-  assert.equal(none.mine, 1);
+test('refused swaps: backs off, keeps trying, still ends on the chosen one', async () => {
+  const c = client({ left: 10000, refuse: (_id, n) => n <= 3 });
+  c.troll.setEnabled(true);
+  await c.finish();
+  assert.ok(c.log[3][1] - c.log[0][1] >= 500 + 1000 + 2000);
+  assert.ok(c.log.length > 8);
+  assert.equal(c.mine, 1);
+  assert.equal(c.events.at(-1).steps[0][2], 'refused');
 });
 
-test('refused swaps end the flipping early and the reserved one is retried', async () => {
-  const c = client({ refuse: (_id, n) => n <= 4 }); // first four requests refused
-  c.start(3);
-  await c.fire();
-  assert.deepEqual(c.log.map((x) => x[0]), [2, 4, 3, 3, 3]);
-  assert.equal(c.mine, 3);
+test('follows the bench as teammates change it; a taken choice falls back to mine', async () => {
+  const c = client({
+    each: (x, n) => {
+      if (n === 3) x.bench = x.bench.map((id) => (id === 1 ? 9 : id));
+    },
+  });
+  c.troll.setEnabled(true); // would end on 1, which a teammate takes
+  await c.finish();
+  assert.ok(c.ids().includes(9));
+  assert.ok(c.mine !== 1);
+  assert.match(c.troll.state().note, /다른 사람/);
 });
 
-test('never obtained: stops at the deadline and says so', async () => {
+test('never obtained: stops at the end and says so', async () => {
   const c = client({ refuse: (id) => id === 3 });
-  c.start(3);
-  await c.fire();
-  assert.equal(c.troll.running(), false);
+  c.troll.setEnabled(true);
+  c.troll.reserve(3);
+  await c.finish();
   assert.ok(c.now() < c.end + 500);
   assert.match(c.troll.state().note, /가져오지 못했습니다/);
 });
 
-test('reserving: only what I hold or the bench has; again cancels; taken by someone clears', () => {
-  const c = client();
-  c.troll.onSession(c.session());
-  assert.equal(c.troll.reserve(3), false); // off by default
+test('nothing on the bench: no requests', async () => {
+  const c = client({ bench: [] });
+  c.troll.setEnabled(true);
+  await c.finish();
+  assert.equal(c.log.length, 0);
+});
+
+test('choosing: only while on, only champions in play; again cancels before the start', () => {
+  const c = client({ phase: 'BAN_PICK' });
+  assert.equal(c.troll.reserve(3), false);
   c.troll.setEnabled(true);
   assert.equal(c.troll.reserve(99), false);
-  assert.ok(c.troll.reserve(3) && c.troll.busy() && c.armed());
-  assert.ok(c.troll.reserve(3));
-  assert.equal(c.troll.state().target, 0);
+  assert.ok(c.troll.reserve(3) && c.troll.busy());
   c.troll.reserve(3);
-  c.bench = [2, 4];
-  c.troll.onSession(c.session());
   assert.equal(c.troll.state().target, 0);
-  assert.match(c.troll.state().note, /다른 사람/);
-  c.troll.setEnabled(false);
-  assert.equal(c.armed(), null);
 });
 
-test('runs once per phase; leaving champ select stops it and turns it off', async () => {
-  const c = client();
-  c.start(3);
-  await c.fire();
-  c.troll.onSession(c.session());
-  assert.equal(c.armed(), null);
-  c.troll.reset();
-  assert.deepEqual(c.troll.state(), { enabled: false, target: 0, running: false, note: '' });
-  const d = client();
-  d.start(3);
-  d.troll.reset();
-  assert.equal(d.armed(), null);
+test('leaving champ select abandons the run and turns it off', async () => {
+  const c = client({ each: (x, n) => n === 3 && x.troll.reset() });
+  c.troll.setEnabled(true);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(c.log.length <= 3);
+  assert.equal(c.troll.state().enabled, false);
+  assert.equal(c.events.at(-1).abandoned, true);
 });
 
-test('deadline: client clock, odd clocks, no timer', () => {
+test('deadline: snapshot time, odd clocks, closed phases', () => {
   const s = (timer) => ({ timer });
   assert.equal(deadlineOf(s({ phase: 'FINALIZATION', adjustedTimeLeftInPhase: 5000, internalNowInEpochMs: 900 }), 1000), 5900);
   assert.equal(deadlineOf(s({ phase: 'FINALIZATION', adjustedTimeLeftInPhase: 5000, internalNowInEpochMs: 1 }), 1e12), 1e12 + 5000);
-  assert.equal(deadlineOf(s({ phase: 'GAME_STARTING', adjustedTimeLeftInPhase: 5000 }), 0), 0);
+  for (const phase of ['BAN_PICK', 'GAME_STARTING']) assert.equal(deadlineOf(s({ phase, adjustedTimeLeftInPhase: 5000 }), 0), 0);
   assert.equal(deadlineOf(s({ phase: 'FINALIZATION', adjustedTimeLeftInPhase: 0 }), 0), 0);
   assert.equal(deadlineOf(s({ phase: 'FINALIZATION', adjustedTimeLeftInPhase: 5000, isInfinite: true }), 0), 0);
   assert.equal(deadlineOf({}, 0), 0);
-});
-
-test('only switched on: still flips, and ends on the champion held at the start', async () => {
-  const c = client();
-  c.troll.onSession(c.session());
-  c.troll.setEnabled(true);
-  assert.equal(c.troll.busy(), false); // favorites keep working until it starts
-  await c.fire();
-  assert.deepEqual(c.log.slice(0, 4).map((x) => x[0]), [2, 3, 4, 2]);
-  assert.equal(c.mine, 1);
-  assert.ok(c.troll.busy()); // and do not take over afterwards
-  assert.equal(c.done.got, true);
-  assert.equal(c.done.steps.length, c.log.length);
-});
-
-test('refusals are kept with their reason', async () => {
-  const c = client({ refuse: () => true });
-  c.start(3);
-  await c.fire();
-  assert.equal(c.done.got, false);
-  assert.equal(c.done.steps[0][2], 'refused');
-});
-
-test('waits for the swap phase: no run while champions are being picked', () => {
-  assert.equal(deadlineOf({ timer: { phase: 'BAN_PICK', adjustedTimeLeftInPhase: 5000 } }, 0), 0);
 });
